@@ -327,8 +327,11 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
    administrador), Android Gradle Plugin 9.5.3 con Kotlin integrado, Gradle 9.9.4 con suma de
    verificación, `compileSdk`/`targetSdk` 37, `minSdk` 26, sin dependencias. Emulador: Android TV
    12 arm64 (no hay imágenes arm64 de Android 9 para Mac con Apple Silicon); lo propio de Android
-   9 se prueba en la BRAVIA. Medido en el emulador con la versión final: APK de 38 KB, arranque en
-   frío de ~100–115 ms, 0 fotogramas en 10 s de reposo, 20 MB de memoria.
+   9 se prueba en la BRAVIA. Medido en el emulador con `tools/dev/deploy.sh --release --measure`
+   (versión final firmada con la clave de depuración local): APK de 28 KB sin firmar y 38 KB
+   firmado, arranque en frío de ~100–120 ms, 0 fotogramas en 10 s de reposo, 20 MB de memoria.
+   **Pendiente:** la misma medición en la BRAVIA (Android 9), cuando el usuario diga que nadie la
+   está usando; si no se hace antes, es lo primero de L3.
    **Aprendido:** en Android TV el launcher de Google tiene prioridad 2 en el filtro HOME, así que
    el botón Inicio lo sigue eligiendo aunque otro launcher tenga el rol HOME (Android 10+) o sea
    el preferido (Android 9). `bravia-maxx launcher install` (L5) tendrá que desactivarlo, y la

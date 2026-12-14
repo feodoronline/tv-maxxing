@@ -17,6 +17,17 @@ class AppListTest {
     }
 
     @Test
+    fun keepsEveryTvEntryOfAPackage() {
+        val tv = listOf(
+            AppEntry("Sony Music", "sony", "sony.Music", true),
+            AppEntry("Sony Radio", "sony", "sony.Radio", true),
+        )
+        val other = listOf(AppEntry("Sony phone", "sony", "sony.Phone", false), AppEntry("A", "a", "a.Main", false))
+        val merged = AppList.merge(tv, other, "self", Locale.ENGLISH)
+        assertEquals(listOf("A", "Sony Music", "Sony Radio"), merged.map { it.label })
+    }
+
+    @Test
     fun leavesItselfOut() {
         val tv = listOf(app("Maxx Launcher", "dev.tvmaxxing.launcher", tv = true), app("YouTube", "yt", tv = true))
         assertEquals(listOf("YouTube"), AppList.merge(tv, emptyList(), "dev.tvmaxxing.launcher", Locale.ENGLISH).map { it.label })

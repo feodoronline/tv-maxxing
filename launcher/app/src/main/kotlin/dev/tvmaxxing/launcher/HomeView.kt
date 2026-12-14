@@ -14,26 +14,42 @@ class HomeView(context: Context) : View(context) {
 
     var onOpen: ((AppEntry) -> Unit)? = null
 
+    /** Setting a new list keeps the focus on the same app, wherever it moved to. */
     var apps: List<AppEntry>? = null
         set(value) {
+            val focused = field?.getOrNull(focus)
             field = value
-            focus = focus.coerceIn(0, ((value?.size ?: 1) - 1).coerceAtLeast(0))
+            val kept = focused?.let { f -> value?.indexOfFirst { it.packageName == f.packageName && it.className == f.className } } ?: -1
+            focus = if (kept >= 0) kept else focus.coerceIn(0, ((value?.size ?: 1) - 1).coerceAtLeast(0))
             invalidate()
         }
 
     private var focus = 0
     private var top = 0
-    private val dp = resources.displayMetrics.density
-    private val rowHeight = 40 * dp
-    private val margin = 48 * dp
-    private val textPaint = paint(0xFFF5F6F8.toInt()).apply { textSize = 20 * resources.displayMetrics.scaledDensity }
-    private val focusedTextPaint = Paint(textPaint).apply { color = 0xFF15171A.toInt() }
+    private var dp = 1f
+    private var rowHeight = 0f
+    private var margin = 0f
+    private val textPaint = paint(0xFFF5F6F8.toInt())
+    private val focusedTextPaint = paint(0xFF15171A.toInt())
     private val focusPaint = paint(0xFFF5F6F8.toInt())
 
     init {
         isFocusable = true
         isFocusableInTouchMode = true
         setBackgroundColor(0xFF111114.toInt())
+        updateMetrics()
+    }
+
+    /** Sizes follow the screen density and the TV's font size; call again when they change. */
+    fun updateMetrics() {
+        val metrics = resources.displayMetrics
+        dp = metrics.density
+        rowHeight = 40 * dp
+        margin = 48 * dp
+        val textSize = 20 * metrics.density * resources.configuration.fontScale
+        textPaint.textSize = textSize
+        focusedTextPaint.textSize = textSize
+        invalidate()
     }
 
     /** The Home key on the home screen brings the focus back to the top. */
@@ -68,7 +84,8 @@ class HomeView(context: Context) : View(context) {
         KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
         KeyEvent.KEYCODE_DPAD_UP -> move(-1)
         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-            apps?.getOrNull(focus)?.let { onOpen?.invoke(it) }
+            // Holding OK repeats the key: open the app once.
+            if (event.repeatCount == 0) apps?.getOrNull(focus)?.let { onOpen?.invoke(it) }
             true
         }
         // Back on the home screen does nothing: there is nowhere to go back to.

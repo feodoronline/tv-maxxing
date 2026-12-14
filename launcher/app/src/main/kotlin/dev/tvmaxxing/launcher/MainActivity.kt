@@ -5,13 +5,16 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.util.Log
 import android.widget.Toast
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /** The home screen. Survives configuration changes without being recreated (see the manifest). */
 class MainActivity : Activity() {
@@ -44,6 +47,16 @@ class MainActivity : Activity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) home.focusFirst()
     }
 
+    /**
+     * The activity is never recreated (see the manifest), so a new language, density or font
+     * size is applied here: labels and their order are read again and the sizes recomputed.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        home.updateMetrics()
+        reload()
+    }
+
     override fun onDestroy() {
         launcherApps.unregisterCallback(packagesChanged)
         worker.shutdownNow()
@@ -51,9 +64,20 @@ class MainActivity : Activity() {
     }
 
     private fun reload() {
-        worker.execute {
-            val apps = AppRepository(this).load()
-            mainThread.post { home.apps = apps }
+        if (worker.isShutdown) return // a package event queued before onDestroy
+        try {
+            worker.execute {
+                // A failing package manager must not take the home screen down: keep the old list.
+                val apps = try {
+                    AppRepository(this).load()
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "could not read the installed apps", e)
+                    null
+                }
+                if (apps != null) mainThread.post { if (!isDestroyed) home.apps = apps }
+            }
+        } catch (e: RejectedExecutionException) {
+            Log.w(TAG, "reload after shutdown", e)
         }
     }
 
@@ -70,5 +94,9 @@ class MainActivity : Activity() {
         } catch (e: SecurityException) {
             Toast.makeText(this, getString(R.string.cannot_open, app.label), Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private companion object {
+        const val TAG = "MaxxLauncher"
     }
 }

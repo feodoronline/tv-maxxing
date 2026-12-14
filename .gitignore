@@ -24,3 +24,4 @@ target/
 # Design references (screenshots of other products): local only, never published
 design-refs/
 .kotlin/
+tools/dev/.state/

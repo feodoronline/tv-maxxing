@@ -17,16 +17,16 @@ data class AppEntry(
 /** The list logic, kept free of Android classes so it can be unit tested. */
 object AppList {
     /**
-     * One entry per package (its TV entry point if it has one, else its ordinary one), without
-     * the launcher itself, sorted by label the way the given language sorts.
+     * Every TV entry point, plus the ordinary entry points of packages that have no TV one,
+     * without the launcher itself and without duplicates, sorted by label the way the given
+     * language sorts.
      */
     fun merge(tv: List<AppEntry>, other: List<AppEntry>, self: String, locale: Locale): List<AppEntry> {
-        val byPackage = LinkedHashMap<String, AppEntry>()
-        for (app in tv + other) {
-            if (app.packageName != self) byPackage.putIfAbsent(app.packageName, app)
-        }
+        val tvPackages = tv.mapTo(HashSet()) { it.packageName }
+        val all = tv + other.filter { it.packageName !in tvPackages }
+        val unique = all.filter { it.packageName != self }.distinctBy { it.packageName to it.className }
         val collator = Collator.getInstance(locale)
-        return byPackage.values.sortedWith(compareBy(collator) { it.label })
+        return unique.sortedWith(compareBy(collator) { it.label })
     }
 }
 
