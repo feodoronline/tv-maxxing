@@ -10,8 +10,6 @@ Open-source tools to make a Sony BRAVIA Android TV clean, fast and good-looking
 - **Maxx Launcher**: a lightweight home screen with an Apple TV-like look.
 - **Agent skill** (planned for v0.3): instructions so an AI assistant can guide you through the process.
 
-Until `bravia-maxx` is finished, the scripts in `tools/bravia/` do the basic cleanup.
-
 > TV_MAXXING is not affiliated with Sony. "BRAVIA" is only used to say which TVs it works with.
 
 ## Works with any AI, or none
@@ -26,30 +24,24 @@ Until `bravia-maxx` is finished, the scripts in `tools/bravia/` do the basic cle
 
 1. On the TV: Settings → Device Preferences → About → press *Build* 7 times.
 2. Go back to Device Preferences → Developer options → turn on *USB debugging*.
-3. On the computer, with `adb` installed:
+3. On the computer, with [Rust](https://rustup.rs) installed (ready-made downloads will come with v0.1):
 
 ```bash
-./tools/bravia/debloat.sh <tv-ip>
+cd cli
+cargo run --release -- scan        # find the TV; language from the system (--lang en, es, ru)
+cargo run --release -- doctor      # report of the TV; changes nothing
+cargo run --release -- debloat     # what it would disable and why, then it asks
+cargo run --release -- perf        # animations at 0.5x, so menus feel faster (asks first)
+cargo run --release -- restore     # undoes the last change; --all undoes all of them
 ```
 
-Accept the "Allow USB debugging" prompt on the TV. To undo everything:
-
-```bash
-./tools/bravia/restore.sh <tv-ip>
-```
-
-> The list includes the Google launcher. Install another launcher first (for example the one in
-> this repo, or Projectivy) or remove that line from `disabled-packages.txt`.
-
-## Find your TV
-
-```bash
-cd cli && cargo run --release -- scan            # language from the system
-cargo run --release -- scan --lang ru            # or choose: en, es, ru
-cargo run --release -- doctor                    # report of the TV; changes nothing
-cargo run --release -- apps                      # apps in the profile and their state
-cargo run --release -- debloat --dry-run         # what would be disabled, and why
-```
-
-`doctor` connects over ADB by itself: you don't need to install `adb`. The first time, it asks you
-to confirm the TV, and the TV asks to allow this computer; tick "Always allow from this computer".
+- `bravia-maxx` connects over ADB by itself: you don't need to install `adb`. The first time, it
+  asks you to confirm the TV, and the TV asks to allow this computer; tick "Always allow from this
+  computer".
+- Before changing anything it shows the full list and asks, and it saves a backup in
+  `~/.config/bravia-maxx/backups/`. Apps are disabled, never uninstalled. With `--dry-run` it only
+  shows what it would do.
+- `apps` lists the apps in the profile and their state; `perf --measure` measures how much the home
+  screen uses while idle.
+- The Google launcher is only disabled with `--include-caution`, and only while another launcher
+  (such as Projectivy) is the home screen.
