@@ -24,6 +24,8 @@ use mdns_sd::{ServiceDaemon, ServiceEvent, instance_name_unescaped};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::known;
+
 const SERVICES: [&str; 2] = ["_androidtvremote2._tcp.local.", "_googlecast._tcp.local."];
 const ADB_PORT: u16 = crate::adb::PORT;
 /// Upper bound on hosts probed per scan, so a hostile mDNS responder cannot make us spawn
@@ -76,7 +78,7 @@ pub fn scan(wait: Duration) -> Result<Vec<Tv>> {
         .into_iter()
         .map(|(handle, fallback)| handle.join().unwrap_or(fallback))
         .collect();
-    let mut tvs = merge_same_tv(results);
+    let mut tvs = merge_same_tv(results, |tv| known::is_known(tv.ip, tv.name.as_deref()));
     tvs.sort_by_key(|tv| (!tv.is_bravia, tv.ip));
     Ok(tvs)
 }
@@ -86,29 +88,36 @@ pub fn probe_ip(ip: IpAddr) -> Tv {
     probe(ip, Sighting::default())
 }
 
-/// One entry per TV: addresses with the same Chromecast id are merged, but only when they also
-/// announce the same name and model. The id is self-reported by whatever answers mDNS, so a
-/// merge never changes the main address (the first one) and never turns a non-BRAVIA into one.
-fn merge_same_tv(tvs: Vec<Tv>) -> Vec<Tv> {
-    let mut out: Vec<Tv> = Vec::new();
+/// One entry per TV: addresses with the same Chromecast id are merged when they also announce
+/// the same name and model and have the same trust (both already known to this computer, or
+/// both new). Everything compared is broadcast in clear and can be copied, so a new address
+/// never absorbs a known one: a device imitating a known TV shows up as a second TV, and the
+/// user has to choose. Within a group, the main address is one where ADB answers.
+fn merge_same_tv(tvs: Vec<Tv>, is_known: impl Fn(&Tv) -> bool) -> Vec<Tv> {
+    let mut out: Vec<(Tv, bool)> = Vec::new();
     for tv in tvs {
+        let known = is_known(&tv);
         let same = tv.cast_id.as_ref().and_then(|id| {
-            out.iter_mut().find(|o| {
-                o.cast_id.as_ref() == Some(id)
+            out.iter_mut().find(|(o, o_known)| {
+                *o_known == known
+                    && o.cast_id.as_ref() == Some(id)
                     && o.name == tv.name
+                    && o.model == tv.model
                     && o.cast_model == tv.cast_model
                     && o.is_bravia == tv.is_bravia
             })
         });
         match same {
-            Some(existing) => existing.absorb(tv),
-            None => out.push(tv),
+            Some((existing, _)) => existing.absorb(tv),
+            None => out.push((tv, known)),
         }
     }
-    for tv in &mut out {
-        tv.other_ips.sort();
-    }
-    out
+    out.into_iter()
+        .map(|(mut tv, _)| {
+            tv.other_ips.sort();
+            tv
+        })
+        .collect()
 }
 
 impl Tv {
@@ -126,7 +135,12 @@ impl Tv {
         }
     }
 
+    /// Adds the address of `other`, an entry with the same details and trust.
     fn absorb(&mut self, mut other: Tv) {
+        if other.adb_open && !self.adb_open {
+            std::mem::swap(&mut self.ip, &mut other.ip);
+            self.adb_open = true;
+        }
         self.other_ips.push(other.ip);
         self.other_ips.append(&mut other.other_ips);
     }
@@ -363,16 +377,16 @@ mod tests {
         let unknown = tv([192, 168, 1, 50], None, false);
         let unknown2 = tv([192, 168, 1, 51], None, false);
 
-        let merged = merge_same_tv(vec![wired, other, wifi, unknown, unknown2]);
+        let merged = merge_same_tv(vec![wired, other, wifi, unknown, unknown2], |_| false);
         assert_eq!(merged.len(), 4, "TVs without an id are never merged");
         let first = &merged[0];
-        // The first address stays the main one, even if another one has ADB open.
-        assert_eq!(first.ip.to_string(), "192.168.1.30");
+        // The address where ADB answers becomes the main one.
+        assert_eq!(first.ip.to_string(), "192.168.1.31");
         assert_eq!(
             first.other_ips,
-            vec![IpAddr::V4(Ipv4Addr::new(192, 168, 1, 31))]
+            vec![IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30))]
         );
-        assert!(!first.adb_open);
+        assert!(first.adb_open);
         // The id never appears in --json.
         assert!(!serde_json::to_string(first).unwrap().contains("abc"));
         assert!(
@@ -391,7 +405,27 @@ mod tests {
         let mut not_bravia = tv([192, 168, 1, 21], Some("abc"), true);
         not_bravia.name = Some("KD-65AG8".into());
         not_bravia.is_bravia = false;
-        assert_eq!(merge_same_tv(vec![real, fake, not_bravia]).len(), 3);
+        assert_eq!(
+            merge_same_tv(vec![real, fake, not_bravia], |_| false).len(),
+            3
+        );
+    }
+
+    #[test]
+    fn new_address_never_absorbs_a_known_tv() {
+        // The real TV is known; a device copies everything it announces, from a lower IP.
+        let mut real = tv([192, 168, 1, 30], Some("abc"), true);
+        real.name = Some("KD-65AG8".into());
+        let mut copy = real.clone();
+        copy.ip = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20));
+        let known_ip = real.ip;
+        let merged = merge_same_tv(vec![copy, real], |tv| tv.ip == known_ip);
+        assert_eq!(
+            merged.len(),
+            2,
+            "shown as two TVs, so the user has to choose"
+        );
+        assert!(merged.iter().all(|tv| tv.other_ips.is_empty()));
     }
 
     #[test]

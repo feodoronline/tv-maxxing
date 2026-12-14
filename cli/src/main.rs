@@ -215,7 +215,7 @@ fn doctor(lang: Lang, query: Option<&str>, json: bool, system_adb: bool, yes: bo
     let t = lang.texts();
     let (tv, named_by_ip) = find_tv(lang, query, json)?;
     let who = describe(&tv);
-    if !named_by_ip && !yes && !known::is_known(tv.ip) {
+    if !named_by_ip && !yes && !known::is_known(tv.ip, tv.name.as_deref()) {
         confirm_first_connection(lang, &who)?;
     }
     if !json {
@@ -257,7 +257,7 @@ fn describe(tv: &discovery::Tv) -> String {
 fn confirm_first_connection(lang: Lang, who: &str) -> Result<()> {
     let t = lang.texts();
     if !std::io::stdin().is_terminal() {
-        bail!(t.err_confirm_needed);
+        bail!(lang.confirm_needed(who));
     }
     eprint!("{} ", lang.confirm_first(who));
     let mut answer = String::new();

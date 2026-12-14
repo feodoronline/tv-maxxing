@@ -66,6 +66,24 @@ impl Lang {
         }
     }
 
+    /// Without a terminal to ask: say which TV, and prefer naming it by IP over `--yes`.
+    pub fn confirm_needed(self, who: &str) -> String {
+        match self {
+            Lang::En => format!(
+                "This would be the first connection to {who}. If it is your TV, name it by IP\n\
+                 (bravia-maxx doctor <ip>) or run the command again with --yes."
+            ),
+            Lang::Es => format!(
+                "Sería la primera conexión con {who}. Si es tu TV, indícala por IP\n\
+                 (bravia-maxx doctor <ip>) o vuelve a ejecutar el comando con --yes."
+            ),
+            Lang::Ru => format!(
+                "Это было бы первое подключение к {who}. Если это ваш телевизор, укажите его IP\n\
+                 (bravia-maxx doctor <ip>) или запустите команду ещё раз с --yes."
+            ),
+        }
+    }
+
     pub fn no_match(self, query: &str) -> String {
         match self {
             Lang::En => format!("No TV called \"{query}\" was found."),
@@ -276,7 +294,6 @@ pub struct Texts {
     pub yes: &'static str,
     pub err_no_answer: &'static str,
     pub err_bad_ip: &'static str,
-    pub err_confirm_needed: &'static str,
     pub cancelled: &'static str,
     // Output
     pub error: &'static str,
@@ -314,8 +331,8 @@ const EN: Texts = Texts {
     doctor_long: "Show a report of a TV: model, Android version, memory, storage, home screen, animations and apps.\n\nIt only reads; nothing is changed on the TV.",
     doctor_tv: "Name or IP of the TV (not needed if there is only one BRAVIA)",
     tv_word: "TV",
-    system_adb: "Use the adb program installed on this computer instead of the built-in connection",
-    waiting_auth: "The TV is asking to allow USB debugging. Accept it with the remote and tick\n\"Always allow from this computer\". Waiting...",
+    system_adb: "Use the adb program installed on this computer (and its key) instead of the built-in connection",
+    waiting_auth: "Waiting for the TV... If it asks to allow USB debugging, accept with the remote and tick\n\"Always allow from this computer\".",
     err_adb_closed: "ADB is closed on this TV.",
     err_not_authorized: "The TV did not allow this computer. Run the command again and, when the TV asks,\naccept with the remote and tick \"Always allow from this computer\".",
     err_no_system_adb: "--system-adb was given, but the adb program is not installed or not in PATH.",
@@ -341,7 +358,6 @@ const EN: Texts = Texts {
     yes: "Do not ask for confirmation",
     err_no_answer: "The TV accepts connections on the ADB port but does not answer. Restart the TV and try again.",
     err_bad_ip: "Use the local IPv4 address of the TV (like 192.168.1.30). bravia-maxx only connects to\ndevices on your local network.",
-    err_confirm_needed: "This would be the first connection to this TV. Run the command again with --yes,\nor give the TV's IP.",
     cancelled: "Cancelled. Nothing was done.",
     error: "Error",
     scan_failed: "Could not search the network",
@@ -381,8 +397,8 @@ const ES: Texts = Texts {
     doctor_long: "Muestra un informe de una TV: modelo, versión de Android, memoria, almacenamiento, pantalla de inicio, animaciones y apps.\n\nSolo lee; no cambia nada en la TV.",
     doctor_tv: "Nombre o IP de la TV (no hace falta si solo hay una BRAVIA)",
     tv_word: "TV",
-    system_adb: "Usa el programa adb instalado en este ordenador en vez de la conexión integrada",
-    waiting_auth: "La TV está pidiendo permiso para la depuración USB. Acéptalo con el mando y marca\n\"Permitir siempre desde este ordenador\". Esperando...",
+    system_adb: "Usa el programa adb instalado en este ordenador (y su clave) en vez de la conexión integrada",
+    waiting_auth: "Esperando a la TV... Si pide permiso para la depuración USB, acéptalo con el mando y marca\n\"Permitir siempre desde este ordenador\".",
     err_adb_closed: "ADB está cerrado en esta TV.",
     err_not_authorized: "La TV no ha dado permiso a este ordenador. Vuelve a ejecutar el comando y, cuando la TV\npregunte, acepta con el mando y marca \"Permitir siempre desde este ordenador\".",
     err_no_system_adb: "Se ha pedido --system-adb, pero el programa adb no está instalado o no está en el PATH.",
@@ -408,7 +424,6 @@ const ES: Texts = Texts {
     yes: "No pide confirmación",
     err_no_answer: "La TV acepta conexiones en el puerto de ADB pero no responde. Reinicia la TV y vuelve a intentarlo.",
     err_bad_ip: "Usa la dirección IPv4 local de la TV (como 192.168.1.30). bravia-maxx solo se conecta a\naparatos de tu red local.",
-    err_confirm_needed: "Sería la primera conexión con esta TV. Vuelve a ejecutar el comando con --yes\no indica la IP de la TV.",
     cancelled: "Cancelado. No se ha hecho nada.",
     error: "Error",
     scan_failed: "No se ha podido buscar en la red",
@@ -450,8 +465,8 @@ const RU: Texts = Texts {
     doctor_long: "Показать отчёт о телевизоре: модель, версия Android, память, хранилище, главный экран, анимации и приложения.\n\nТолько читает данные; на телевизоре ничего не меняется.",
     doctor_tv: "Название или IP телевизора (не нужно, если BRAVIA в сети одна)",
     tv_word: "ТВ",
-    system_adb: "Использовать программу adb, установленную на компьютере, вместо встроенного подключения",
-    waiting_auth: "Телевизор запрашивает разрешение на отладку по USB. Подтвердите пультом и отметьте\n«Всегда разрешать отладку с этого компьютера». Ожидание...",
+    system_adb: "Использовать программу adb, установленную на компьютере (и её ключ), вместо встроенного подключения",
+    waiting_auth: "Ожидание телевизора... Если он запросит разрешение на отладку по USB, подтвердите пультом\nи отметьте «Всегда разрешать отладку с этого компьютера».",
     err_adb_closed: "На этом телевизоре ADB закрыт.",
     err_not_authorized: "Телевизор не разрешил подключение этого компьютера. Запустите команду ещё раз и, когда\nтелевизор спросит, подтвердите пультом и отметьте «Всегда разрешать отладку с этого компьютера».",
     err_no_system_adb: "Указан --system-adb, но программа adb не установлена или её нет в PATH.",
@@ -477,7 +492,6 @@ const RU: Texts = Texts {
     yes: "Не спрашивать подтверждение",
     err_no_answer: "Телевизор принимает подключения на порту ADB, но не отвечает. Перезапустите телевизор и попробуйте снова.",
     err_bad_ip: "Укажите локальный IPv4-адрес телевизора (например, 192.168.1.30). bravia-maxx подключается\nтолько к устройствам в вашей локальной сети.",
-    err_confirm_needed: "Это было бы первое подключение к этому телевизору. Запустите команду ещё раз с --yes\nили укажите IP телевизора.",
     cancelled: "Отменено. Ничего не сделано.",
     error: "Ошибка",
     scan_failed: "Не удалось выполнить поиск в сети",

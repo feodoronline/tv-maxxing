@@ -6,6 +6,7 @@
 //! Commands passed to [`Shell::run`] go to the TV's shell as they are: only fixed strings from
 //! this program may be used, never text from the network or the user.
 
+use std::cell::Cell;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
@@ -116,29 +117,34 @@ enum Attempt<T> {
 
 fn connect_native(addr: SocketAddr, on_waiting: &dyn Fn()) -> Result<Box<dyn Shell>, ConnectError> {
     let key = key_path().map_err(ConnectError::Failed)?;
-    let device = wait_for_auth(|| handshake(addr, key.clone()), on_waiting, AUTH_WAIT)?;
+    let device = wait_for_auth(
+        |notify| handshake(addr, key.clone(), notify),
+        on_waiting,
+        AUTH_WAIT,
+    )?;
     Ok(Box::new(Native(device)))
 }
 
-/// Retries `attempt` while the TV waits for the user, up to `limit`.
+/// Retries `attempt` while the TV waits for the user, up to `limit`. `on_waiting` runs at most
+/// once: when an attempt is slow (it calls the `notify` it is given) or the prompt is pending.
 fn wait_for_auth<T>(
-    mut attempt: impl FnMut() -> Attempt<T>,
+    mut attempt: impl FnMut(&dyn Fn()) -> Attempt<T>,
     on_waiting: &dyn Fn(),
     limit: Duration,
 ) -> Result<T, ConnectError> {
+    let waiting = Cell::new(false);
+    let notify = || {
+        if !waiting.replace(true) {
+            on_waiting();
+        }
+    };
     let start = Instant::now();
-    let mut waiting = false;
     loop {
-        match attempt() {
+        match attempt(&notify) {
             Attempt::Connected(device) => return Ok(device),
-            Attempt::PromptPending if start.elapsed() < limit => {
-                if !waiting {
-                    on_waiting();
-                    waiting = true;
-                }
-            }
+            Attempt::PromptPending if start.elapsed() < limit => notify(),
             Attempt::PromptPending => return Err(ConnectError::NotAuthorized),
-            Attempt::Closed if waiting => return Err(ConnectError::NotAuthorized),
+            Attempt::Closed if waiting.get() => return Err(ConnectError::NotAuthorized),
             Attempt::Closed => {
                 return Err(ConnectError::Failed(anyhow!(
                     "the TV closed the ADB connection"
@@ -152,27 +158,47 @@ fn wait_for_auth<T>(
     }
 }
 
-fn handshake(addr: SocketAddr, key: PathBuf) -> Attempt<ADBTcpDevice> {
+/// A TV that already trusts us answers in well under a second; after this, tell the user to
+/// look at the TV in case it is asking.
+const SLOW_HANDSHAKE: Duration = Duration::from_secs(2);
+/// The library waits 10 s for the user after sending our public key. A timeout much earlier
+/// than that is a stalled connection, not a pending prompt.
+const PROMPT_TIMEOUT_MIN: Duration = Duration::from_secs(9);
+
+fn handshake(addr: SocketAddr, key: PathBuf, notify: &dyn Fn()) -> Attempt<ADBTcpDevice> {
     let (tx, rx) = mpsc::channel();
+    let start = Instant::now();
     // On timeout the thread is left behind; it ends when the TV closes the socket or we exit.
     thread::spawn(move || {
         let _ = tx.send(ADBTcpDevice::new_with_custom_private_key(addr, key));
     });
-    match rx.recv_timeout(HANDSHAKE_TIMEOUT) {
+    let result = match rx.recv_timeout(SLOW_HANDSHAKE) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            notify();
+            rx.recv_timeout(HANDSHAKE_TIMEOUT.saturating_sub(SLOW_HANDSHAKE))
+        }
+        other => other,
+    };
+    match result {
         Ok(Ok(device)) => Attempt::Connected(device),
-        Ok(Err(e)) => classify(e),
+        Ok(Err(e)) => classify(e, start.elapsed()),
         Err(_) => Attempt::NoAnswer,
     }
 }
 
-fn classify(e: RustADBError) -> Attempt<ADBTcpDevice> {
+fn classify(e: RustADBError, elapsed: Duration) -> Attempt<ADBTcpDevice> {
     use std::io::ErrorKind::{
         BrokenPipe, ConnectionAborted, ConnectionReset, TimedOut, UnexpectedEof, WouldBlock,
     };
     match &e {
-        // The only read with a timeout in the library is the one after sending our key.
+        // The library also times out a message that stops half-way (10 s) and writes (2 s), so
+        // only a timeout after the full prompt wait counts as "the user has not answered yet".
         RustADBError::IOError(io) if matches!(io.kind(), TimedOut | WouldBlock) => {
-            Attempt::PromptPending
+            if elapsed >= PROMPT_TIMEOUT_MIN {
+                Attempt::PromptPending
+            } else {
+                Attempt::NoAnswer
+            }
         }
         RustADBError::IOError(io)
             if matches!(
@@ -261,11 +287,19 @@ impl SystemAdb {
         };
         let start = Instant::now();
         let mut waiting = false;
+        // Passing states are timed from when they start, not from the beginning.
+        let mut transitional_since: Option<Instant> = None;
         loop {
             let state =
                 adb(&["-s", &serial, "get-state"]).map_err(|e| ConnectError::Failed(e.into()))?;
             let text = format!("{}{}", state.stdout, state.stderr);
-            match system_state(&text) {
+            let current = system_state(&text);
+            if current == SystemState::Transitional {
+                transitional_since.get_or_insert_with(Instant::now);
+            } else {
+                transitional_since = None;
+            }
+            match current {
                 SystemState::Ready => return Ok(Box::new(SystemAdb { serial })),
                 SystemState::Unauthorized if start.elapsed() < AUTH_WAIT => {
                     if !waiting {
@@ -274,7 +308,8 @@ impl SystemAdb {
                     }
                 }
                 SystemState::Unauthorized => return Err(ConnectError::NotAuthorized),
-                SystemState::Transitional if start.elapsed() < TRANSITION_WAIT => {}
+                SystemState::Transitional
+                    if transitional_since.is_some_and(|t| t.elapsed() < TRANSITION_WAIT) => {}
                 SystemState::Transitional | SystemState::Other => {
                     return Err(if waiting {
                         ConnectError::NotAuthorized
@@ -387,15 +422,30 @@ mod tests {
 
     /// Runs `wait_for_auth` over a scripted list of attempts; returns the outcome, how many
     /// attempts were used and whether the user was told to look at the TV.
+    enum Step {
+        Is(Attempt<&'static str>),
+        Slow,
+    }
+
     fn script(steps: Vec<Attempt<&'static str>>, limit: Duration) -> (String, usize, bool) {
-        use std::cell::Cell;
+        script_steps(steps.into_iter().map(Step::Is).collect(), limit)
+    }
+
+    fn script_steps(steps: Vec<Step>, limit: Duration) -> (String, usize, bool) {
         let mut steps = steps.into_iter();
         let used = Cell::new(0);
         let told = Cell::new(false);
         let result = wait_for_auth(
-            || {
+            |notify| {
                 used.set(used.get() + 1);
-                steps.next().unwrap()
+                match steps.next().unwrap() {
+                    // `Slow` stands for an attempt that took long and then was closed.
+                    Step::Slow => {
+                        notify();
+                        Attempt::Closed
+                    }
+                    Step::Is(a) => a,
+                }
             },
             &|| told.set(true),
             limit,
@@ -431,11 +481,31 @@ mod tests {
             script(vec![PromptPending, NoAnswer], long),
             ("NoAnswer".into(), 2, true)
         );
+        // The user rejects the prompt during the first, slow attempt.
+        assert_eq!(
+            script_steps(vec![Step::Slow], long),
+            ("NotAuthorized".into(), 1, true)
+        );
         // Nobody answers the prompt in time.
         assert_eq!(
             script(vec![PromptPending], Duration::ZERO),
             ("NotAuthorized".into(), 1, false)
         );
+    }
+
+    #[test]
+    fn early_timeouts_are_not_prompts() {
+        let timeout = || RustADBError::IOError(std::io::ErrorKind::WouldBlock.into());
+        assert!(matches!(
+            classify(timeout(), Duration::from_secs(10)),
+            Attempt::PromptPending
+        ));
+        assert!(matches!(
+            classify(timeout(), Duration::from_secs(2)),
+            Attempt::NoAnswer
+        ));
+        let reset = RustADBError::IOError(std::io::ErrorKind::ConnectionReset.into());
+        assert!(matches!(classify(reset, Duration::ZERO), Attempt::Closed));
     }
 
     #[test]
