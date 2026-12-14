@@ -1,48 +1,112 @@
 mod discovery;
+mod i18n;
 
+use std::ffi::OsString;
+use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::Result;
-use clap::{Parser, Subcommand};
+use anyhow::{Context, Result};
+use clap::{ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand};
 
-/// Clean up, speed up and restyle Sony BRAVIA Android TVs.
+use i18n::Lang;
+
+// Help texts live in i18n.rs; `localize` puts them in place for the chosen language.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(
+    name = "bravia-maxx",
+    version,
+    disable_help_flag = true,
+    disable_version_flag = true,
+    disable_help_subcommand = true
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
+    #[arg(long, global = true, value_enum, hide_possible_values = true)]
+    lang: Option<Lang>,
+    #[arg(short, long, global = true, action = ArgAction::Help)]
+    help: Option<bool>,
+    #[arg(short = 'V', long, action = ArgAction::Version)]
+    version: Option<bool>,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// Find the TVs on your local network.
-    ///
-    /// Exits with 0 whether or not a TV is found; with --json an empty list is printed as [].
     Scan {
-        /// Seconds to listen for TVs (1-60).
         #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u64).range(1..=60))]
         wait: u64,
-        /// Also list Android TVs that are not Sony BRAVIA.
         #[arg(long)]
         all: bool,
-        /// Print the result as JSON.
         #[arg(long)]
         json: bool,
     },
 }
 
-fn main() -> Result<()> {
-    match Cli::parse().command {
-        Command::Scan { wait, all, json } => scan(wait, all, json),
+/// Puts the help texts of `lang` into the clap command.
+fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
+    let t = lang.texts();
+    let leaf = format!(
+        "{{about-with-newline}}\n{}: {{usage}}\n\n{}:\n{{options}}\n",
+        t.usage, t.options
+    );
+    let root = format!(
+        "{{about-with-newline}}\n{}: {{usage}}\n\n{}:\n{{subcommands}}\n\n{}:\n{{options}}\n",
+        t.usage, t.commands, t.options
+    );
+    cmd.about(t.about)
+        .help_template(root)
+        .override_usage(format!(
+            "bravia-maxx [{}] <{}>",
+            t.options_word, t.command_word
+        ))
+        .mut_arg("lang", |a| a.help(t.lang).display_order(100))
+        .mut_arg("help", |a| a.help(t.help).display_order(101))
+        .mut_arg("version", |a| a.help(t.version))
+        .mut_subcommand("scan", |s| {
+            s.about(t.scan_about)
+                .long_about(t.scan_long)
+                .help_template(leaf)
+                .override_usage(format!("bravia-maxx scan [{}]", t.options_word))
+                .mut_arg("wait", |a| {
+                    a.help(t.scan_wait)
+                        .value_name(t.seconds_word)
+                        .hide_default_value(true)
+                })
+                .mut_arg("all", |a| a.help(t.scan_all))
+                .mut_arg("json", |a| a.help(t.scan_json))
+        })
+}
+
+fn main() -> ExitCode {
+    let args: Vec<OsString> = std::env::args_os().collect();
+    let lang = Lang::detect(i18n::lang_from_args(&args));
+    let matches = localize(Cli::command(), lang).get_matches_from(args);
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let lang = cli.lang.unwrap_or(lang);
+
+    let result = match cli.command {
+        Command::Scan { wait, all, json } => scan(lang, wait, all, json),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{}: {e:#}", lang.texts().error);
+            ExitCode::FAILURE
+        }
     }
 }
 
-fn scan(wait: u64, all: bool, json: bool) -> Result<()> {
+fn scan(lang: Lang, wait: u64, all: bool, json: bool) -> Result<()> {
+    let t = lang.texts();
     if !json {
-        eprintln!("Looking for TVs on the network ({wait} s)...");
+        eprintln!("{}", lang.searching(wait));
     }
-    let found = discovery::scan(Duration::from_secs(wait))?;
-    let hidden = if all { 0 } else { found.iter().filter(|tv| !tv.is_bravia).count() };
+    let found = discovery::scan(Duration::from_secs(wait)).context(t.scan_failed)?;
+    let hidden = if all {
+        0
+    } else {
+        found.iter().filter(|tv| !tv.is_bravia).count()
+    };
     let tvs: Vec<_> = found.into_iter().filter(|tv| all || tv.is_bravia).collect();
 
     if json {
@@ -52,20 +116,27 @@ fn scan(wait: u64, all: bool, json: bool) -> Result<()> {
 
     if tvs.is_empty() {
         if all {
-            println!("No Android TV found. Check that the TV is on and on the same network.");
+            println!("{}", t.none_android);
         } else if hidden > 0 {
-            println!("No BRAVIA found, but {hidden} other Android TV(s) are on the network.");
-            println!("Use --all to list them.");
+            println!("{}", lang.only_others_found(hidden));
         } else {
-            println!("No BRAVIA found. Check that the TV is on and on the same network.");
+            println!("{}", t.none_bravia);
         }
         return Ok(());
     }
 
-    println!("{:<24} {:<18} {:<16} ADB", "NAME", "MODEL", "IP");
+    println!("{:<24} {:<18} {:<16} ADB", t.col_name, t.col_model, "IP");
     for tv in &tvs {
-        let model = tv.model.as_deref().or(tv.cast_model.as_deref()).unwrap_or("-");
-        let adb = if tv.adb_open { "open" } else { "closed" };
+        let model = tv
+            .model
+            .as_deref()
+            .or(tv.cast_model.as_deref())
+            .unwrap_or("-");
+        let adb = if tv.adb_open {
+            t.adb_open
+        } else {
+            t.adb_closed
+        };
         println!(
             "{:<24} {:<18} {:<16} {adb}",
             cell(tv.name.as_deref().unwrap_or("-"), 24),
@@ -74,20 +145,14 @@ fn scan(wait: u64, all: bool, json: bool) -> Result<()> {
         );
     }
     if hidden > 0 {
-        println!("({hidden} other Android TV(s) hidden, use --all to show them)");
+        println!("{}", lang.hidden(hidden));
     }
 
     if tvs.iter().any(|tv| !tv.adb_open) {
-        println!(
-            "\nADB \"closed\": on the TV, open Settings > Device Preferences > About, press Build\n\
-             7 times, then enable Developer options > USB debugging."
-        );
+        println!("\n{}", t.hint_closed);
     }
     if tvs.iter().any(|tv| tv.adb_open) {
-        println!(
-            "\nADB \"open\": the first time this computer connects, the TV asks to allow USB\n\
-             debugging. Accept it with the remote (tick \"Always allow\")."
-        );
+        println!("\n{}", t.hint_open);
     }
     Ok(())
 }
@@ -106,12 +171,41 @@ fn cell(s: &str, width: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::cell;
+    use super::*;
 
     #[test]
     fn cell_truncates_long_values() {
         assert_eq!(cell("KD-65AG8", 18), "KD-65AG8");
         assert_eq!(cell("A very long TV name here", 10), "A very lo…");
         assert_eq!(cell("A very lo…", 10).chars().count(), 10);
+    }
+
+    #[test]
+    fn help_is_valid_and_translated_in_every_language() {
+        for (lang, word) in [
+            (Lang::En, "Options"),
+            (Lang::Es, "Opciones"),
+            (Lang::Ru, "Параметры"),
+        ] {
+            localize(Cli::command(), lang).debug_assert();
+            let mut cmd = localize(Cli::command(), lang);
+            cmd.build();
+            let help = cmd
+                .find_subcommand_mut("scan")
+                .unwrap()
+                .render_long_help()
+                .to_string();
+            assert!(help.contains(word), "{lang:?}: {help}");
+            assert!(help.contains("--lang"), "{lang:?}: global --lang missing");
+            assert!(help.contains(lang.texts().scan_json), "{lang:?}");
+        }
+    }
+
+    #[test]
+    fn lang_flag_parses() {
+        let m = localize(Cli::command(), Lang::En)
+            .try_get_matches_from(["bravia-maxx", "scan", "--lang", "es"])
+            .unwrap();
+        assert_eq!(Cli::from_arg_matches(&m).unwrap().lang, Some(Lang::Es));
     }
 }

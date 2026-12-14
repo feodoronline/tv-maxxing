@@ -74,7 +74,10 @@ fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
     let mdns = ServiceDaemon::new().context("could not start mDNS")?;
     let receivers = SERVICES
         .iter()
-        .map(|s| mdns.browse(s).with_context(|| format!("could not browse {s}")))
+        .map(|s| {
+            mdns.browse(s)
+                .with_context(|| format!("could not browse {s}"))
+        })
         .collect::<Result<Vec<_>>>()?;
 
     let mut found: BTreeMap<IpAddr, Sighting> = BTreeMap::new();
@@ -83,7 +86,9 @@ fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
     while Instant::now() < deadline {
         for rx in &receivers {
             while let Ok(event) = rx.try_recv() {
-                let ServiceEvent::ServiceResolved(info) = event else { continue };
+                let ServiceEvent::ServiceResolved(info) = event else {
+                    continue;
+                };
                 let is_cast = info.get_fullname().contains("._googlecast.");
 
                 for ip in info.get_addresses_v4() {
@@ -166,8 +171,12 @@ fn sony_model(ip: IpAddr) -> Option<String> {
         .max_redirects(0)
         .build()
         .into();
-    let body = json!({"method": "getInterfaceInformation", "id": 1, "params": [], "version": "1.0"});
-    let mut resp = agent.post(format!("http://{ip}/sony/system")).send_json(&body).ok()?;
+    let body =
+        json!({"method": "getInterfaceInformation", "id": 1, "params": [], "version": "1.0"});
+    let mut resp = agent
+        .post(format!("http://{ip}/sony/system"))
+        .send_json(&body)
+        .ok()?;
     let v: Value = resp.body_mut().read_json().ok()?;
     parse_sony_model(&v)
 }
@@ -188,7 +197,13 @@ pub fn clean(s: &str) -> String {
     const MAX_CHARS: usize = 64;
     s.chars()
         .take(MAX_CHARS)
-        .map(|c| if c.is_control() || is_format_char(c) { '?' } else { c })
+        .map(|c| {
+            if c.is_control() || is_format_char(c) {
+                '?'
+            } else {
+                c
+            }
+        })
         .collect()
 }
 
@@ -208,7 +223,10 @@ mod tests {
     #[test]
     fn clean_strips_control_chars_and_caps_length() {
         assert_eq!(clean("KD-65AG8"), "KD-65AG8");
-        assert_eq!(clean("evil\x1b]0;pwned\x07\u{9b}31m\n"), "evil?]0;pwned??31m?");
+        assert_eq!(
+            clean("evil\x1b]0;pwned\x07\u{9b}31m\n"),
+            "evil?]0;pwned??31m?"
+        );
         assert_eq!(clean(&"a".repeat(200)).chars().count(), 64);
     }
 
@@ -224,7 +242,10 @@ mod tests {
             instance_name("Living Rm\\. TV._androidtvremote2._tcp.local."),
             "Living Rm. TV"
         );
-        assert_eq!(instance_name("KD-65AG8._androidtvremote2._tcp.local."), "KD-65AG8");
+        assert_eq!(
+            instance_name("KD-65AG8._androidtvremote2._tcp.local."),
+            "KD-65AG8"
+        );
     }
 
     #[test]
