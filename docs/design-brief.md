@@ -52,18 +52,22 @@ notifications, anything that needs the Internet (see weather below).
 - **Performance:** 0 frames per second when nobody touches the remote, < 40 MB of memory,
   < 400 ms to appear when Home is pressed, APK < 2 MB (see `PLAN.md`).
 - **Canvas:** 960×540 dp (1920×1080 px at density 320). TV overscan: keep content inside a safe
-  margin of about 48 dp on the sides and 27 dp top and bottom.
+  margin of 48 dp on the sides, 24 dp at the top and 27 dp at the bottom.
 - **Artwork available:** only what each app provides: a 16:9 banner (320×180 px at this
   density, that is 160×90 dp; not every app has one, sideloaded apps often don't), a square icon,
   and its name. No posters, no titles of films or series. Cards are at most 160×90 dp at rest,
   so banners are not upscaled; the focus growth is the only enlargement.
-- **Fonts and APK size:** the APK < 2 MB target wins. Inter is subset to Latin and Cyrillic
+- **Fonts and APK size:** the APK < 2 MB target wins. Inter and Inter Tight are subset to Latin and Cyrillic
   with only the weights used; if that still does not fit, the system font (which covers
   Cyrillic) is used.
 - **Inspiration, not copies:** no assets, icons or fonts from Apple, Sony, PlayStation or any
   other product. Fonts must be free to ship in the APK (for example Inter, OFL).
 
 ## What the references say
+
+> **Superseded in part:** a second set of references (glass navigation pills, liquid-glass type,
+> nature photos) moved the direction to photo backgrounds, frosted glass and bold geometric type.
+> What follows describes the first set; `docs/design.md` is the current direction.
 
 The user's references (kept locally in `design-refs/`, not published) are all **light**. What
 they have in common, and what we take:
