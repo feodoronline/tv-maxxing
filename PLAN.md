@@ -134,12 +134,20 @@ Categorías: `tracking`, `ads`, `bloat`, `launcher`. Riesgo: `safe` (por defecto
   TV pide permiso solo la primera vez. No reutiliza la de `adb` (`~/.android/adbkey`) a propósito:
   el ADB por red de Android 9 no comprueba quién está al otro lado, así que un aparato de la red
   que se hiciera pasar por la TV podría reenviar nuestra firma a otro dispositivo; con una clave
-  propia solo serviría en las TVs autorizadas para `bravia-maxx`. Mientras la TV muestra el aviso,
-  `bravia-maxx` espera hasta 60 s.
+  propia solo serviría en las TVs autorizadas para `bravia-maxx`. `--system-adb` usa el programa
+  `adb` y, por tanto, su clave: no tiene esta protección.
+- **Aviso de permiso:** si la TV no contesta en 2 s, se avisa al usuario de que mire la TV, y se
+  espera hasta 60 s. La librería solo espera 10 s por intento, así que se reintenta; con el aviso
+  abierto, los reintentos no crean avisos nuevos (comprobado en la KD-65AG8). Android 9 no
+  comunica el "Cancelar": tras cancelar, el siguiente reintento vuelve a mostrar el aviso, y por
+  eso el mensaje indica Ctrl+C para no permitirlo.
 - **TVs conocidas:** la primera vez que un comando va a conectar con una TV encontrada en la red
-  (no escrita por IP), pide confirmación, como SSH; después la recuerda en
-  `~/.config/bravia-maxx/known_tvs.json`. `--yes` se salta la pregunta. Solo se aceptan IPs IPv4
-  de la red local.
+  (no escrita por IP), pide confirmación, como SSH; después la recuerda, con el nombre que anuncia,
+  en `~/.config/bravia-maxx/known_tvs.json`. Si esa dirección anuncia otro nombre, vuelve a
+  preguntar. `--yes` se salta la pregunta. Solo se aceptan IPs IPv4 de la red local.
+- **Varias direcciones de una TV:** se agrupan solo si coinciden el id de Chromecast, el nombre y el
+  modelo, y si tienen la misma confianza. Una dirección nueva nunca se agrupa con una TV conocida:
+  si alguien imita a la TV, aparecen dos y el usuario tiene que elegir.
 - **Búsqueda:** mDNS (`_androidtvremote2._tcp`, `_googlecast._tcp`) y la API REST de Sony
   (`/sony/system`) para confirmar el modelo.
 - **Distribución:** binarios en GitHub Releases generados con `cargo-dist` (macOS arm64/x86_64,
