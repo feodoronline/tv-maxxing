@@ -1,32 +1,49 @@
 # TV_MAXXING
 
-Herramienta de código abierto para dejar un televisor Sony BRAVIA con Android TV limpio,
-rápido y con buen aspecto (en desarrollo, ver [PLAN.md](PLAN.md)):
+**English** · [Español](README.es.md) · [Русский](README.ru.md)
 
-- **`bravia-maxx`**: programa de línea de comandos que encuentra la TV, desactiva de forma
-  reversible rastreo, anuncios y apps inútiles, y lo deshace todo si hace falta.
-- **Maxx Launcher**: pantalla de inicio ligera con estética tipo Apple TV.
-- **Skill de Claude**: para que Claude te guíe en el proceso.
+Open-source tools to make a Sony BRAVIA Android TV clean, fast and good-looking
+(work in progress, see [PLAN.md](PLAN.md), in Spanish):
 
-Mientras tanto, los scripts de `tools/bravia/` hacen la limpieza básica.
+- **`bravia-maxx`**: a command-line tool that finds the TV, reversibly disables tracking, ads and
+  useless apps, and undoes everything if needed. In English, Spanish and Russian.
+- **Maxx Launcher**: a lightweight home screen with an Apple TV-like look.
+- **Agent skill**: instructions so an AI assistant can guide you through the process.
 
-> TV_MAXXING no tiene relación con Sony. "BRAVIA" se usa solo para indicar con qué televisores funciona.
+Until `bravia-maxx` is finished, the scripts in `tools/bravia/` do the basic cleanup.
 
-## Limpiar una BRAVIA
+> TV_MAXXING is not affiliated with Sony. "BRAVIA" is only used to say which TVs it works with.
 
-1. En la TV: Ajustes → Preferencias del dispositivo → Información → pulsa 7 veces en *Compilación*.
-2. Opciones para desarrolladores → activa *Depuración USB*.
-3. En el ordenador, con `adb` instalado:
+## Works with any AI, or none
+
+- `bravia-maxx` is a normal program: **it needs no AI at all**.
+- Its `--json` output is the same in every language, so any assistant or script can read it.
+- The skill (`skill/bravia-maxx/SKILL.md`) is plain Markdown in the open `SKILL.md` format:
+  Claude, Codex, Gemini, Cursor or any other assistant can follow it, or you can paste it into a chat.
+- To work on this repository with an AI coding agent, its rules are in [AGENTS.md](AGENTS.md).
+
+## Clean up a BRAVIA
+
+1. On the TV: Settings → Device Preferences → About → press *Build* 7 times.
+2. Developer options → turn on *USB debugging*.
+3. On the computer, with `adb` installed:
 
 ```bash
-./tools/bravia/debloat.sh <ip-de-la-tv>
+./tools/bravia/debloat.sh <tv-ip>
 ```
 
-Acepta el aviso "Permitir depuración" en la TV. Para deshacerlo todo:
+Accept the "Allow USB debugging" prompt on the TV. To undo everything:
 
 ```bash
-./tools/bravia/restore.sh <ip-de-la-tv>
+./tools/bravia/restore.sh <tv-ip>
 ```
 
-> La lista incluye el launcher de Google. Instala antes otro launcher (por ejemplo, el de este
-> repo o Projectivy) o quita esa línea de `disabled-packages.txt`.
+> The list includes the Google launcher. Install another launcher first (for example the one in
+> this repo, or Projectivy) or remove that line from `disabled-packages.txt`.
+
+## Find your TV
+
+```bash
+cd cli && cargo run --release -- scan            # language from the system
+cargo run --release -- scan --lang ru            # or choose: en, es, ru
+```

@@ -7,7 +7,14 @@ limpio, rápido y con buen aspecto. Tres piezas:
 |---|---|---|
 | **`bravia-maxx`** (Rust) | Programa de línea de comandos: encuentra la TV, la analiza, desactiva rastreo y bloatware, instala el launcher y lo deshace todo | Cualquiera con una BRAVIA y un ordenador |
 | **Maxx Launcher** (Kotlin) | Pantalla de inicio ligera con estética tipo Apple TV | Cualquier Android TV |
-| **Skill de Claude** | Instrucciones para que Claude guíe el proceso paso a paso usando `bravia-maxx` | Usuarios de Claude Code |
+| **Skill para agentes de IA** | Instrucciones en el formato abierto `SKILL.md` para que cualquier asistente (Claude, Codex, Gemini, Cursor…) guíe el proceso usando `bravia-maxx` | Quien quiera usar un asistente de IA (opcional) |
+
+Principios comunes a las tres piezas:
+
+- **Tres idiomas:** inglés, español y ruso (ver [Idiomas](#idiomas)).
+- **Sin depender de ninguna IA:** `bravia-maxx` y el launcher funcionan solos. La skill es Markdown
+  que entiende cualquier asistente, y las reglas para agentes de programación están en `AGENTS.md`,
+  el archivo estándar que leen la mayoría de ellos (`CLAUDE.md` solo lo importa).
 
 TV de referencia para las pruebas: Sony BRAVIA KD-65AG8 (Android TV 9, API 28, 2 GB de RAM).
 
@@ -17,13 +24,17 @@ TV de referencia para las pruebas: Sony BRAVIA KD-65AG8 (Android TV 9, API 28, 2
 
 ```
 TV_MAXXING/
-├── README.md                  Qué es, capturas, instalación en 3 pasos
+├── README.md                  Qué es, capturas, instalación en 3 pasos (inglés)
+├── README.es.md / README.ru.md  Lo mismo en español y en ruso
+├── AGENTS.md                  Reglas para cualquier agente de IA que trabaje en el repo
+├── CLAUDE.md                  Importa AGENTS.md (Claude Code)
 ├── PLAN.md                    Este documento
 ├── LICENSE                    MIT
 ├── cli/                       bravia-maxx (Rust)
 │   ├── Cargo.toml
 │   └── src/
 │       ├── main.rs            Comandos y opciones (clap)
+│       ├── i18n.rs            Todos los textos que ve el usuario, en inglés, español y ruso
 │       ├── discovery.rs       Busca TVs en la red (mDNS + API REST de Sony)
 │       ├── adb.rs             Conexión ADB nativa (adb_client); `adb` del sistema como alternativa
 │       ├── device.rs          Modelo, firmware, RAM, apps instaladas y su estado
@@ -46,7 +57,7 @@ TV_MAXXING/
 │       ├── art/               ArtworkLoader, Backdrop
 │       └── ui/                HomeView, Shelf, FocusAnimator, Clock, EditMode
 ├── skill/
-│   └── bravia-maxx/SKILL.md   Skill de Claude
+│   └── bravia-maxx/SKILL.md   Skill para cualquier agente de IA
 ├── docs/
 │   ├── profiles.md            Cómo crear o corregir un perfil para tu modelo
 │   ├── design.md              Especificación visual del launcher
@@ -161,9 +172,24 @@ Pantalla de 960×540 dp:
 2. **La BRAVIA real por ADB** para medir rendimiento: `tools/dev/deploy.sh` instala, pone el
    launcher como inicio y saca capturas con `adb exec-out screencap -p`.
 
-## Skill de Claude
+## Idiomas
 
-`skill/bravia-maxx/SKILL.md` enseña a Claude a:
+Inglés, español y ruso en todo lo que ve el usuario:
+
+- **`bravia-maxx`:** mensajes y ayuda en `cli/src/i18n.rs`; si falta una traducción, no compila.
+  El idioma se elige con `--lang en|es|ru`, la variable `BRAVIA_MAXX_LANG` o el idioma del
+  sistema, y si no es ninguno de los tres, inglés. La salida `--json` no se traduce. Los errores
+  de opciones mal escritas (los genera la librería clap) salen en inglés.
+- **Launcher:** recursos de Android en `values/`, `values-es/` y `values-ru/`; sigue el idioma de la TV.
+- **README:** `README.md` (inglés), `README.es.md`, `README.ru.md`.
+- **Skill:** el asistente responde en el idioma del usuario; la skill no necesita traducirse.
+- `PLAN.md` y los commits siguen en español.
+
+## Skill para agentes de IA
+
+`skill/bravia-maxx/SKILL.md` usa el formato abierto `SKILL.md` y no menciona herramientas de
+ningún proveedor: sirve con Claude, Codex, Gemini, Cursor o cualquier asistente que pueda
+ejecutar comandos, y también se puede pegar en un chat. Enseña al asistente a:
 1. Ejecutar `bravia-maxx scan` y `doctor`, y explicar el resultado en lenguaje claro.
 2. Proponer qué desactivar agrupado por categorías y esperar la confirmación del usuario.
 3. Aplicar los cambios con `bravia-maxx` (nunca con comandos `adb` sueltos) y comprobar el resultado.
@@ -175,11 +201,12 @@ Pantalla de 960×540 dp:
 |---|---|
 | **v0.1** | `bravia-maxx`: `scan`, `doctor`, `apps`, `debloat`, `perf`, `restore` + perfiles `common` y `atv3-4k` + binarios en Releases |
 | **v0.2** | Maxx Launcher: fila de apps, diseño, modo edición; `bravia-maxx launcher install` |
-| **v0.3** | Skill de Claude, `docs/profiles.md`, plantilla de PR para perfiles nuevos |
+| **v0.3** | Skill para agentes de IA, `docs/profiles.md`, plantilla de PR para perfiles nuevos |
 | **v1.0** | Perfiles de varias familias (Android TV 9/10 y Google TV) probados por la comunidad |
 
 Orden de trabajo de v0.1:
 1. **C0:** proyecto Rust, `scan` funcionando contra la red real.
+   **C0b:** textos en inglés, español y ruso; `AGENTS.md` y README en tres idiomas.
 2. **C1:** conexión ADB nativa y `doctor`. Agrupar las TVs por número de serie (`ro.serialno`) para que una TV con cable y Wi-Fi no salga dos veces.
 3. **C2:** formato de perfiles, `apps` y `debloat --dry-run`.
 4. **C3:** copias de seguridad, `debloat` real, `perf` y `restore`, probados en la KD-65AG8.
