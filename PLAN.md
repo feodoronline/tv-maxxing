@@ -292,7 +292,11 @@ Orden de trabajo de v0.1:
    apps, así que no se tocan. Al terminar C3 se eliminaron los scripts de `tools/bravia/`.
 5. **C4:** CI, `cargo-dist` y primera release. Los perfiles pasaron a `cli/profiles/`, dentro del
    crate, para que `cargo package` funcione (comprobado), y la raíz es un espacio de trabajo de
-   Cargo. Publicar el repo, la release y crates.io requieren la confirmación del usuario.
+   Cargo. Hecho: repo público `feodoronline/tv-maxxing` y release v0.1.0 (14-12-2026), con el
+   instalador y la atestación comprobados. Las máquinas macOS ARM de GitHub a veces no tienen
+   capacidad: si un trabajo se cancela en cola, se relanza con `gh run rerun <id> --failed`; si
+   pasa a menudo, `aarch64-apple-darwin` se puede compilar en `macos-15-intel`
+   (`[dist.github-custom-runners]`).
 
 ## Git
 
@@ -305,5 +309,5 @@ Orden de trabajo de v0.1:
 ## Decisiones pendientes
 
 - Nombre definitivo del launcher (provisional: Maxx Launcher, paquete `dev.tvmaxxing.launcher`).
-- Publicar en GitHub (`feodoronline/tv-maxxing`) y crear la release v0.1.0: al terminar C4, con la
-  confirmación del usuario. Publicar en crates.io (irreversible: una versión publicada no se borra).
+- Publicar en crates.io (irreversible: una versión publicada no se borra; necesita la cuenta del
+  usuario).
