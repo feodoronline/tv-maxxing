@@ -1,134 +1,197 @@
-# Plan: launcher propio para Android TV
+# Plan: TV_MAXXING
 
-Un launcher (pantalla de inicio) para Android TV con estética tipo Apple TV, escrito en Kotlin
-con vistas clásicas de Android (sin Compose), pensado para televisores con poca memoria.
-Primera TV objetivo: Sony BRAVIA KD-65AG8 (Android TV 9, API 28, 2 GB de RAM, 4K a 1080p de UI).
+Herramienta pública y de código abierto para dejar un televisor **Sony BRAVIA con Android TV**
+limpio, rápido y con buen aspecto. Tres piezas:
 
-Nombre provisional: **Maxx** (paquete `dev.tvmaxxing.launcher`). Se puede cambiar.
-
-## Objetivos
-
-| Objetivo | Medida | Cómo se comprueba |
+| Pieza | Qué es | Para quién |
 |---|---|---|
-| No gastar nada en reposo | 0 fotogramas/s sin pulsar el mando | `dumpsys gfxinfo` durante 10 s |
-| Poca memoria | < 40 MB PSS en la pantalla de inicio | `dumpsys meminfo` |
-| Arranque inmediato | < 400 ms en frío al pulsar Home | `am start -W` |
-| App ligera | APK < 1 MB | tamaño del APK de release |
-| Privacidad | Sin permiso de Internet, sin ID de publicidad, sin analíticas | `dumpsys package` |
-| Funciona sin Google | Solo APIs del sistema Android | — |
+| **`bravia-maxx`** (Rust) | Programa de línea de comandos: encuentra la TV, la analiza, desactiva rastreo y bloatware, instala el launcher y lo deshace todo | Cualquiera con una BRAVIA y un ordenador |
+| **Maxx Launcher** (Kotlin) | Pantalla de inicio ligera con estética tipo Apple TV | Cualquier Android TV |
+| **Skill de Claude** | Instrucciones para que Claude guíe el proceso paso a paso usando `bravia-maxx` | Usuarios de Claude Code |
 
-Referencia actual: Projectivy dibuja ~55 fps en reposo, ~40 % de un núcleo y ~80 MB.
+TV de referencia para las pruebas: Sony BRAVIA KD-65AG8 (Android TV 9, API 28, 2 GB de RAM).
+
+> TV_MAXXING no tiene relación con Sony. "BRAVIA" se usa solo para indicar con qué televisores funciona.
 
 ## Estructura del repositorio
 
 ```
 TV_MAXXING/
-├── README.md                 Presentación del proyecto, capturas, cómo instalar
-├── PLAN.md                   Este documento
+├── README.md                  Qué es, capturas, instalación en 3 pasos
+├── PLAN.md                    Este documento
+├── LICENSE                    MIT
+├── cli/                       bravia-maxx (Rust)
+│   ├── Cargo.toml
+│   └── src/
+│       ├── main.rs            Comandos y opciones (clap)
+│       ├── discovery.rs       Busca TVs en la red (mDNS + API REST de Sony)
+│       ├── adb.rs             Conexión ADB nativa (adb_client); `adb` del sistema como alternativa
+│       ├── device.rs          Modelo, firmware, RAM, apps instaladas y su estado
+│       ├── profile.rs         Carga los perfiles y elige el del modelo conectado
+│       ├── backup.rs          Copia del estado antes de cada cambio
+│       ├── report.rs          Informe de `doctor`
+│       └── actions/
+│           ├── debloat.rs     Desactivar/reactivar apps según el perfil
+│           ├── perf.rs        Animaciones, procesos en segundo plano, medición de fps y memoria
+│           ├── launcher.rs    Instalar el launcher y ponerlo como inicio
+│           └── restore.rs     Volver exactamente al estado guardado
+├── profiles/                  Base de datos de apps por modelo (TOML, la amplía la comunidad)
+│   ├── common.toml            Apps seguras de desactivar en todas las BRAVIA con Android TV
+│   └── models/
+│       └── atv3-4k.toml       Familia AG8/AF8/XG9x (Android TV 9), probado en KD-65AG8
+├── launcher/                  Maxx Launcher (Android, Gradle, Kotlin sin Compose)
+│   └── app/src/main/kotlin/dev/tvmaxxing/launcher/
+│       ├── MainActivity.kt
+│       ├── data/              AppRepository, LayoutStore
+│       ├── art/               ArtworkLoader, Backdrop
+│       └── ui/                HomeView, Shelf, FocusAnimator, Clock, EditMode
+├── skill/
+│   └── bravia-maxx/SKILL.md   Skill de Claude
 ├── docs/
-│   ├── design.md             Especificación visual (medidas, colores, animaciones)
-│   ├── performance.md        Mediciones antes/después en la TV real
+│   ├── profiles.md            Cómo crear o corregir un perfil para tu modelo
+│   ├── design.md              Especificación visual del launcher
+│   ├── performance.md         Mediciones antes/después en TVs reales
 │   └── screenshots/
-├── launcher/                 Proyecto Android (Gradle)
-│   ├── settings.gradle.kts
-│   ├── build.gradle.kts
-│   ├── gradle/libs.versions.toml
-│   └── app/src/main/
-│       ├── AndroidManifest.xml
-│       ├── kotlin/dev/tvmaxxing/launcher/
-│       │   ├── MainActivity.kt
-│       │   ├── data/
-│       │   │   ├── AppEntry.kt          Modelo: paquete, nombre, banner, color dominante
-│       │   │   ├── AppRepository.kt     Lista de apps + cambios (instalar/desinstalar)
-│       │   │   └── LayoutStore.kt       Orden y apps ocultas (archivo local)
-│       │   ├── art/
-│       │   │   ├── ArtworkLoader.kt     Banners/iconos escalados al tamaño exacto, en caché
-│       │   │   └── Backdrop.kt          Fondo difuminado precalculado por app
-│       │   └── ui/
-│       │       ├── HomeView.kt          Vista única que dibuja toda la pantalla
-│       │       ├── Shelf.kt             Fila de apps: posiciones, foco, desplazamiento
-│       │       ├── FocusAnimator.kt     Muelle de escala/brillo; se para al terminar
-│       │       ├── Clock.kt             Reloj, se actualiza una vez por minuto
-│       │       └── EditMode.kt          Reordenar y ocultar apps
-│       └── res/                         Icono, fuente, colores, cadenas
-└── tools/
-    ├── bravia/               debloat.sh, restore.sh, disabled-packages.txt
-    └── dev/
-        ├── deploy.sh         Compila, instala en la TV y lo pone como inicio
-        ├── screenshot.sh     Captura la pantalla de la TV o del emulador
-        └── perf.sh           Mide fps en reposo, memoria y arranque
+├── tools/dev/                 Scripts de desarrollo del launcher (deploy, captura, medición)
+└── .github/workflows/
+    ├── ci.yml                 cargo test + clippy, compilación del launcher, validación de perfiles
+    └── release.yml            Al crear un tag: binarios para macOS/Linux/Windows + APK firmado
 ```
 
-Un solo módulo Gradle (`:app`): el proyecto es pequeño y así compila más rápido.
+Los scripts actuales de `tools/bravia/` se mantienen hasta que `bravia-maxx` haga lo mismo; después se eliminan.
 
-## Arquitectura
+## `bravia-maxx`: la herramienta de línea de comandos
 
-**`MainActivity`** declara las categorías `HOME` y `LEANBACK_LAUNCHER`, modo `singleTask`, y no se
-recrea al cambiar de configuración. Contiene una sola vista: `HomeView`.
+### Comandos
 
-**`HomeView`** dibuja todo con `Canvas` y aceleración por GPU, sin jerarquía de vistas:
-- Solo pide un nuevo fotograma mientras hay una animación en curso. En reposo no dibuja nada.
-- Gestiona el mando: izquierda/derecha mueve el foco, OK abre la app, mantener OK entra en modo edición.
+```
+bravia-maxx scan                  Lista las BRAVIA de la red (nombre, modelo, IP, ADB abierto o no)
+bravia-maxx doctor [tv]           Modelo, firmware, RAM libre, apps de rastreo activas, launcher actual,
+                                  consumo en reposo. No cambia nada.
+bravia-maxx apps [tv]             Todas las apps, con su categoría según el perfil
+bravia-maxx debloat [tv]          Muestra el plan, pide confirmación y lo aplica
+       --dry-run                  Solo muestra el plan
+       --only tracking,ads        Limita a algunas categorías
+bravia-maxx perf [tv]             Animaciones a 0,5x y otros ajustes de rendimiento
+bravia-maxx launcher install [tv] Instala Maxx Launcher y lo pone como inicio
+bravia-maxx restore [tv]          Vuelve al estado de la última copia (o a una concreta)
+```
 
-**`AppRepository`** usa `PackageManager` para listar las apps con `LEANBACK_LAUNCHER` (y las de
-`LAUNCHER` que no tengan versión TV), y `LauncherApps.Callback` para enterarse de instalaciones y
-desinstalaciones sin hacer sondeos.
+Si solo hay una TV en la red, `[tv]` se puede omitir. Si no, se indica por IP o por nombre.
 
-**`ArtworkLoader`** carga el banner de cada app (o crea uno a partir del icono si no tiene),
-lo escala una vez al tamaño exacto de la tarjeta y lo guarda en una caché en memoria.
-**`Backdrop`** genera el fondo difuminado de cada app en un hilo aparte (reducir a 1/8 y
-difuminar) y lo guarda en disco, de modo que solo se calcula una vez.
+### Reglas de seguridad
 
-**`LayoutStore`** guarda el orden y las apps ocultas en un archivo local pequeño. Sin base de datos.
+- **Nunca desinstala:** solo `pm disable-user`, que se deshace con `pm enable`.
+- **Copia antes de tocar nada:** guarda el estado de cada app y ajuste en
+  `~/.config/bravia-maxx/backups/<tv>/<fecha>.json`. `restore` vuelve a ese estado exacto.
+- **Confirmación siempre:** enseña la lista completa y espera un "sí" (o `--yes` en scripts).
+- **Modelos sin perfil probado:** solo se aplica `common.toml`, y se avisa.
+- **No desactiva el launcher de Google** si no hay otro launcher instalado.
+- **Sin telemetría:** solo se conecta a la TV de la red local.
 
-Sin librerías externas salvo `androidx.core` y `androidx.profileinstaller` (para que la app
-se compile a código nativo al instalarla).
+### Perfiles
 
-## Diseño (detalle en `docs/design.md`)
+Un archivo TOML por familia de modelos. Cada app lleva su motivo, para que el usuario sepa qué
+está aceptando y la comunidad pueda revisarlo:
 
-Pantalla de 960×540 dp (1920×1080 px):
-- **Mitad superior:** fondo grande de la app seleccionada, difuminado y con degradado oscuro hacia
-  abajo. Al cambiar de app se funde en 250 ms y se para.
-- **Fila de apps:** tarjetas 16:9 de 176×99 dp con esquinas de 12 dp, cinco visibles.
-  La seleccionada crece un 10 %, gana sombra y un brillo diagonal que sigue la dirección del movimiento.
-- **Arriba a la derecha:** reloj en fuente fina. Nada más en pantalla.
-- **Colores:** fondo casi negro (#0B0B0F), texto blanco al 90 %, sin acentos chillones.
-- **Fuente:** Inter (licencia OFL) incluida en el APK; si añade demasiado peso, la del sistema.
+```toml
+[match]
+product = ["BRAVIA_ATV3_4K_EU", "BRAVIA_ATV3_4K"]
+android = ["9"]
+tested_on = ["KD-65AG8"]
 
-## Vista previa en local
+[[app]]
+package = "tv.samba.ssm"
+category = "tracking"
+risk = "safe"
+reason = "Samba TV: reconoce lo que se ve en pantalla (ACR) para publicidad."
+```
 
-1. **Emulador Android TV en el Mac:** imagen `android-tv` arm64, 1080p. Sirve para el día a día:
-   `./gradlew installDebug` y se ve al momento.
-2. **La BRAVIA real por ADB:** `tools/dev/deploy.sh` instala y pone el launcher como inicio.
-   Las capturas se sacan con `adb exec-out screencap -p` y se ven en el Mac.
+Categorías: `tracking`, `ads`, `bloat`, `launcher`. Riesgo: `safe` (por defecto) o `caution`
+(solo con `--include-caution`). La CI comprueba que cada perfil sea válido.
 
-Las medidas de rendimiento se toman siempre en la TV real; el emulador no es representativo.
+### Detalles técnicos
 
-## Seguridad: cómo volver atrás
+- **ADB nativo** con la librería `adb_client`: el usuario no necesita instalar `adb` ni Java.
+  La clave RSA se genera una vez en `~/.config/bravia-maxx/` y la TV pide permiso solo la primera vez.
+- **Búsqueda:** mDNS (`_androidtvremote2._tcp`, `_googlecast._tcp`) y la API REST de Sony
+  (`/sony/system`) para confirmar el modelo.
+- **Distribución:** binarios en GitHub Releases generados con `cargo-dist` (macOS arm64/x86_64,
+  Linux, Windows), `cargo install bravia-maxx` y, más adelante, Homebrew.
 
-- Si el launcher falla, Android abre el inicio de emergencia de Sony.
-- `adb shell pm enable com.google.android.tvlauncher` restaura el inicio de Google.
-- Projectivy sigue instalado como alternativa.
+## Maxx Launcher
 
-## Fases
+Launcher para Android TV con estética tipo Apple TV, escrito en Kotlin con vistas clásicas
+de Android (sin Compose) y una única vista que dibuja toda la pantalla.
 
-| Fase | Resultado | Commit |
+### Objetivos
+
+| Objetivo | Medida | Cómo se comprueba |
 |---|---|---|
-| M0 | Proyecto Gradle que compila; pantalla negra que se registra como inicio en el emulador | `feat: esqueleto del launcher` |
-| M1 | Lista real de apps, foco con el mando, abrir apps | `feat: fila de apps` |
-| M2 | Diseño: fondo difuminado, tarjetas redondeadas, animación de foco, reloj | `feat: diseño estilo TV premium` |
-| M3 | Modo edición: reordenar y ocultar, guardado | `feat: modo edición` |
-| M4 | Medición en la BRAVIA y ajustes hasta cumplir los objetivos | `perf: …` + `docs/performance.md` |
-| M5 | Instalación en la BRAVIA como inicio por defecto, README con capturas | `docs: README` |
+| No gastar nada en reposo | 0 fotogramas/s sin pulsar el mando | `dumpsys gfxinfo` durante 10 s |
+| Poca memoria | < 40 MB PSS | `dumpsys meminfo` |
+| Arranque inmediato | < 400 ms en frío al pulsar Home | `am start -W` |
+| App ligera | APK < 1 MB | tamaño del APK de release |
+| Privacidad | Sin permiso de Internet, sin ID de publicidad, sin analíticas | `dumpsys package` |
+
+Referencia actual: Projectivy dibuja ~55 fps en reposo, usa ~40 % de un núcleo y ~80 MB.
+
+### Arquitectura
+
+- **`MainActivity`**: categorías `HOME` y `LEANBACK_LAUNCHER`, `singleTask`, sin recrearse al cambiar la configuración.
+- **`HomeView`**: dibuja todo con `Canvas` y GPU; solo pide fotogramas mientras hay una animación.
+- **`AppRepository`**: apps con `LEANBACK_LAUNCHER` (y `LAUNCHER` sin versión TV) vía `PackageManager`;
+  cambios de instalación con `LauncherApps.Callback`, sin sondeos.
+- **`ArtworkLoader` / `Backdrop`**: banners escalados una vez al tamaño exacto; fondo difuminado
+  calculado una sola vez por app en otro hilo y guardado en disco.
+- **`LayoutStore`**: orden y apps ocultas en un archivo pequeño.
+- Dependencias: solo `androidx.core` y `androidx.profileinstaller`.
+
+### Diseño (detalle en `docs/design.md`)
+
+Pantalla de 960×540 dp:
+- **Mitad superior:** fondo grande de la app seleccionada, difuminado, con degradado oscuro hacia abajo; fundido de 250 ms al cambiar.
+- **Fila de apps:** tarjetas 16:9 de 176×99 dp, esquinas de 12 dp, cinco visibles. La seleccionada crece un 10 %, con sombra y un brillo diagonal.
+- **Reloj** arriba a la derecha en fuente fina. Nada más en pantalla.
+- **Colores:** fondo #0B0B0F, texto blanco al 90 %. **Fuente:** Inter (OFL) si el peso lo permite.
+
+### Vista previa
+
+1. **Emulador de Android TV en el Mac** (imagen `android-tv` arm64, 1080p) para el día a día.
+2. **La BRAVIA real por ADB** para medir rendimiento: `tools/dev/deploy.sh` instala, pone el
+   launcher como inicio y saca capturas con `adb exec-out screencap -p`.
+
+## Skill de Claude
+
+`skill/bravia-maxx/SKILL.md` enseña a Claude a:
+1. Ejecutar `bravia-maxx scan` y `doctor`, y explicar el resultado en lenguaje claro.
+2. Proponer qué desactivar agrupado por categorías y esperar la confirmación del usuario.
+3. Aplicar los cambios con `bravia-maxx` (nunca con comandos `adb` sueltos) y comprobar el resultado.
+4. Ayudar a crear un perfil nuevo cuando el modelo no tiene uno, para enviarlo como PR.
+
+## Fases y versiones
+
+| Versión | Contenido |
+|---|---|
+| **v0.1** | `bravia-maxx`: `scan`, `doctor`, `apps`, `debloat`, `perf`, `restore` + perfiles `common` y `atv3-4k` + binarios en Releases |
+| **v0.2** | Maxx Launcher: fila de apps, diseño, modo edición; `bravia-maxx launcher install` |
+| **v0.3** | Skill de Claude, `docs/profiles.md`, plantilla de PR para perfiles nuevos |
+| **v1.0** | Perfiles de varias familias (Android TV 9/10 y Google TV) probados por la comunidad |
+
+Orden de trabajo de v0.1:
+1. **C0:** proyecto Rust, `scan` funcionando contra la red real.
+2. **C1:** conexión ADB nativa y `doctor`.
+3. **C2:** formato de perfiles, `apps` y `debloat --dry-run`.
+4. **C3:** copias de seguridad, `debloat` real, `perf` y `restore`, probados en la KD-65AG8.
+5. **C4:** CI, `cargo-dist` y primera release.
 
 ## Git
 
-- Rama `main` siempre compilable; cada fase en su rama (`m1-app-shelf`, …) y se fusiona al terminar.
-- Commits pequeños con prefijos `feat:`, `fix:`, `perf:`, `docs:`, `chore:`.
-- No se suben IPs, claves de firma ni `local.properties`.
+- `main` siempre compila. Cada fase en su rama y se fusiona al terminar.
+- Commits con prefijos `feat:`, `fix:`, `perf:`, `docs:`, `chore:`; versiones con tags `vX.Y.Z`.
+- Nada de IPs, claves de firma, claves ADB ni `local.properties` en el repo.
 
 ## Decisiones pendientes
 
-- Nombre definitivo del launcher.
-- Licencia del repositorio (propuesta: MIT).
-- ¿Repo público en GitHub más adelante?
+- Nombre definitivo del launcher (provisional: Maxx Launcher, paquete `dev.tvmaxxing.launcher`).
+- Momento de publicar el repo en GitHub (propuesta: al terminar C1, con `scan` y `doctor` funcionando).

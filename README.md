@@ -1,11 +1,16 @@
 # TV_MAXXING
 
-Herramientas para dejar un televisor Android TV limpio, rápido y con buen aspecto:
+Herramienta de código abierto para dejar un televisor Sony BRAVIA con Android TV limpio,
+rápido y con buen aspecto (en desarrollo, ver [PLAN.md](PLAN.md)):
 
-- **`tools/bravia/`**: desactiva (de forma reversible) rastreo, anuncios y apps inútiles en
-  televisores Sony BRAVIA con Android TV, y acelera las animaciones.
-- **`launcher/`**: un launcher propio, ligero y con estética tipo Apple TV (en desarrollo,
-  ver [PLAN.md](PLAN.md)).
+- **`bravia-maxx`**: programa de línea de comandos que encuentra la TV, desactiva de forma
+  reversible rastreo, anuncios y apps inútiles, y lo deshace todo si hace falta.
+- **Maxx Launcher**: pantalla de inicio ligera con estética tipo Apple TV.
+- **Skill de Claude**: para que Claude te guíe en el proceso.
+
+Mientras tanto, los scripts de `tools/bravia/` hacen la limpieza básica.
+
+> TV_MAXXING no tiene relación con Sony. "BRAVIA" se usa solo para indicar con qué televisores funciona.
 
 ## Limpiar una BRAVIA
 
