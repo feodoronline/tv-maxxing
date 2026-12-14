@@ -1,9 +1,9 @@
 # TV_MAXXING
 
-[English](README.md) · [Español](README.es.md) · **Русский**
+[English](https://github.com/feodoronline/TV_MAXXING/blob/main/README.md) · [Español](https://github.com/feodoronline/TV_MAXXING/blob/main/README.es.md) · **Русский**
 
 Инструменты с открытым исходным кодом, чтобы телевизор Sony BRAVIA на Android TV стал чистым,
-быстрым и красивым (в разработке, план — в [PLAN.md](PLAN.md), на испанском):
+быстрым и красивым (в разработке, план — в [PLAN.md](https://github.com/feodoronline/TV_MAXXING/blob/main/PLAN.md), на испанском):
 
 - **`bravia-maxx`**: программа командной строки. Находит телевизор, обратимо отключает
   слежку, рекламу и ненужные приложения и при необходимости возвращает всё как было. На английском,
@@ -20,7 +20,7 @@
 - Навык появится в v0.3 и будет обычным Markdown в открытом формате `SKILL.md`: ему сможет
   следовать Claude, Codex, Gemini, Cursor или любой другой ассистент; его можно будет просто
   вставить в чат.
-- Правила для ИИ-агентов, которые работают с этим репозиторием, — в [AGENTS.md](AGENTS.md).
+- Правила для ИИ-агентов, которые работают с этим репозиторием, — в [AGENTS.md](https://github.com/feodoronline/TV_MAXXING/blob/main/AGENTS.md).
 
 ## Установка
 
@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/feodoronline/TV_MA
 
 Или скачайте файл для своей системы на странице [Releases](https://github.com/feodoronline/TV_MAXXING/releases), или соберите программу
 с помощью [Rust](https://rustup.rs): `cargo install --locked --git https://github.com/feodoronline/TV_MAXXING bravia-maxx`.
-У каждого файла есть контрольная сумма SHA-256 и аттестация GitHub, по которой можно проверить,
+У каждого архива с программой есть контрольная сумма SHA-256 и аттестация GitHub, по которой можно проверить,
 что он собран здесь: `gh attestation verify <файл> --repo feodoronline/TV_MAXXING`.
 
 ## Очистка BRAVIA

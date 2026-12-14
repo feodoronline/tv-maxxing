@@ -190,8 +190,8 @@ regiones se añadirán cuando alguien las pruebe.
 - **Búsqueda:** mDNS (`_androidtvremote2._tcp`, `_googlecast._tcp`) y la API REST de Sony
   (`/sony/system`) para confirmar el modelo.
 - **Distribución:** binarios en GitHub Releases generados con `cargo-dist` (macOS arm64/x86_64,
-  Linux x86_64/arm64, Windows x86_64), cada uno compilado en su propia máquina de GitHub, con suma
-  SHA-256 y atestación de GitHub (`gh attestation verify`). Instaladores de una línea para
+  Linux x86_64/arm64, Windows x86_64), cada uno compilado en su propia máquina de GitHub; cada
+  archivo con el programa lleva suma SHA-256 y atestación de GitHub (`gh attestation verify`). Instaladores de una línea para
   macOS/Linux (`sh`) y Windows (PowerShell), que instalan en `~/.local/bin`; también
   `cargo install --git` y, si se publica en crates.io, `cargo install bravia-maxx`. Más adelante,
   Homebrew. Los binarios de macOS no están firmados por Apple: el instalador no los marca como
@@ -298,6 +298,8 @@ Orden de trabajo de v0.1:
 
 - `main` siempre compila. Cada fase en su rama y se fusiona al terminar.
 - Commits con prefijos `feat:`, `fix:`, `perf:`, `docs:`, `chore:`; versiones con tags `vX.Y.Z`.
+- Un tag `vX.Y.Z` publica la release aunque fallen los tests (`release.yml` no depende de `ci.yml`):
+  solo se crea sobre un commit de `main` con la CI en verde en los tres sistemas.
 - Nada de IPs, claves de firma, claves ADB ni `local.properties` en el repo.
 
 ## Decisiones pendientes

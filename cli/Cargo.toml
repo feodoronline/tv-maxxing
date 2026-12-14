@@ -2,6 +2,8 @@
 name = "bravia-maxx"
 version = "0.1.0"
 edition = "2024"
+# adb_client needs 1.90
+rust-version = "1.90"
 description = "Find, clean up and speed up Sony BRAVIA Android TVs over ADB, reversibly"
 license = "MIT"
 repository = "https://github.com/feodoronline/TV_MAXXING"
