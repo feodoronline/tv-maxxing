@@ -360,7 +360,12 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
    final de 597 KB; arranque en ~90–100 ms, 0 fotogramas en reposo, 28–30 MB. El botón de
    Ajustes abre de momento los ajustes de la TV (el panel propio llega en L4). Las pistas "mantén
    pulsado OK para organizar" anuncian L4: `main` no se publica como versión hasta tenerlo.
-   Pendiente: probarlo y medirlo en la BRAVIA, incluido el contraste sobre las fotos.
+   Probado en la BRAVIA (14-12-2026, versión final): en ruso, con los banners reales y las seis
+   favoritas por defecto; la búsqueda por voz abre el asistente de Google. Arranque en frío
+   ~110–280 ms, 0 fotogramas en reposo, memoria estable de 31 MB (con un pico de ~56 MB los
+   primeros segundos, al decodificar la foto y los banners: a reducir en L5). Contraste de la
+   pista medido en pantalla: en oscuro caía a ~2:1 sobre la nieve; con un velo ovalado detrás del
+   título queda en ≥ 4,8:1 (oscuro) y ≥ 6:1 (claro).
 5. **L4 — Ajustes y organizar:** pantalla de ajustes (tema, fondo, tarjetas, tamaño del texto,
    movimiento, reloj, idioma, acceso a los ajustes de la TV), modo edición (mover, quitar de
    favoritas, ocultar) y `LayoutStore`. Sin TV en directo ni entradas HDMI (fuera de v0.2).

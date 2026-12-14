@@ -82,6 +82,8 @@ class HomeView(context: Context) : View(context) {
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val scrimPaint = Paint()
     private val oldScrimPaint = Paint()
+    private val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var veilKey = ""
     private var hintLayout: StaticLayout? = null
     private var hintKey = ""
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -566,24 +568,13 @@ class HomeView(context: Context) : View(context) {
 
     private fun drawHome(c: Canvas, p: Palette) {
         // Title area: kicker, name, hint (on the scrim).
-        val left = 48.px
-        var y = 128.px
-        shadowOn(p, type.kicker, type.display, type.body)
-        type.kicker.color = p.ink2
-        val kicker = if (favourites.isEmpty()) "" else context.getString(R.string.favourites_position, trayFocus + 1, favourites.size)
-        c.drawText(kicker, left, y - type.kicker.fontMetrics.ascent, type.kicker)
-        y += type.kicker.textSize * 1.2f + 8.px
-        val title = currentTitle()
-        drawDisplay(c, previousTitle, left, y, p, ((1f - titleT) * 255).toInt())
-        drawDisplay(c, title, left, y, p, (titleT * 255).toInt())
-        y += type.display.textSize + 14.px
-        type.body.color = p.ink2
-        val hint = context.getString(if (favourites.isEmpty()) R.string.no_favourites_hint else R.string.home_hint)
-        c.save()
-        c.translate(left, y)
-        hintLayout(hint).draw(c)
-        c.restore()
-        shadowOff(type.kicker, type.display, type.body)
+        // On a photo, a soft oval veil behind the title block keeps it readable on snow or rock.
+        if (settings.background == BackgroundMode.PHOTO && backdrop != null) {
+            val hint = context.getString(if (favourites.isEmpty()) R.string.no_favourites_hint else R.string.home_hint)
+            val w = max(type.display.measureText(currentTitle()), hintLayout(hint).let { l -> (0 until l.lineCount).maxOf { l.getLineWidth(it) } })
+            c.drawRect(screen, titleVeil(min(w, 640.px), p))
+        }
+        drawTitleArea(c, p)
 
         // Tray, bleeding off the right edge.
         r.set(32.px, 300.px, width + 40.px, 432.px)
@@ -622,6 +613,29 @@ class HomeView(context: Context) : View(context) {
         icons.draw(c, Kind.DOWN, r.left + 12.px, r.centerY() - 8.px, 16f, ink)
         type.smallBold.color = ink
         c.drawText(label, r.left + 34.px, r.centerY() - (type.smallBold.fontMetrics.ascent + type.smallBold.fontMetrics.descent) / 2, type.smallBold)
+    }
+
+    private fun drawTitleArea(c: Canvas, p: Palette) {
+        val left = 48.px
+        var y = 128.px
+        val paints = arrayOf<Paint>(type.kicker, type.display, type.body)
+        for (paint in paints) paint.setShadowLayer(12 * dp, 0f, 0f, p.textShadow)
+        val ink2 = p.ink2
+        type.kicker.color = ink2
+        val kicker = if (favourites.isEmpty()) "" else context.getString(R.string.favourites_position, trayFocus + 1, favourites.size)
+        c.drawText(kicker, left, y - type.kicker.fontMetrics.ascent, type.kicker)
+        y += type.kicker.textSize * 1.2f + 8.px
+        val title = currentTitle()
+        drawDisplay(c, previousTitle, left, y, p, ((1f - titleT) * 255).toInt())
+        drawDisplay(c, title, left, y, p, (titleT * 255).toInt())
+        y += type.display.textSize + 14.px
+        type.body.color = ink2
+        val hint = context.getString(if (favourites.isEmpty()) R.string.no_favourites_hint else R.string.home_hint)
+        c.save()
+        c.translate(left, y)
+        hintLayout(hint).draw(c)
+        c.restore()
+        for (paint in paints) paint.clearShadowLayer()
     }
 
     /** The app name in Display: one line, shrinking down to 48 sp, then cut with an ellipsis. */
@@ -697,6 +711,27 @@ class HomeView(context: Context) : View(context) {
 
     private fun shadowOff(vararg paints: Paint) {
         for (paint in paints) paint.clearShadowLayer()
+    }
+
+    /**
+     * The oval veil behind the title block, [width] px wide: the theme's text-shadow colour,
+     * solid over the middle of the block and fading out past its edges. Rebuilt only when the
+     * width or the theme changes.
+     */
+    private fun titleVeil(width: Float, p: Palette): Paint {
+        val key = width.toInt().toString() + "|" + p.textShadow
+        if (key != veilKey) {
+            val cx = 48.px + width / 2
+            val cy = 212.px
+            val rx = width / 2 + 140.px
+            val ry = 150.px
+            val solid = (p.textShadow and 0x00FFFFFF) or (if (dark) 0x8C000000.toInt() else 0xA6000000.toInt())
+            veilPaint.shader = RadialGradient(
+                0f, 0f, rx, intArrayOf(solid, solid, solid and 0x00FFFFFF), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP,
+            ).apply { setLocalMatrix(Matrix().apply { setScale(1f, ry / rx); postTranslate(cx, cy) }) }
+            veilKey = key
+        }
+        return veilPaint
     }
 
     /** The hint, on up to two lines (Russian and Spanish are long), cut with "…" after that. */

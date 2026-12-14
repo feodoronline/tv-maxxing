@@ -10,7 +10,7 @@
 #   --home           make Maxx Launcher the home screen; the previous one is saved first
 #   --restore-home   put back the saved home screen (or COMPONENT, if given)
 #   --shot FILE      save a screenshot as FILE (PNG)
-#   --measure        cold start time, frames drawn in 10 s of idle, and memory (PSS)
+#   --measure        cold start time, frames drawn in 10 s of idle, and memory (PSS) once settled
 #   --tv             needed when the device is not an emulator: a real TV is a deliberate choice
 #
 # ANDROID_SERIAL is required (for example emulator-5554, or the TV's address:5555), so the script
@@ -138,6 +138,8 @@ if [ $measure = 1 ]; then
   adb shell sleep 10
   frames=$(adb shell dumpsys gfxinfo "$PKG" | tr -d '\r' | sed -n 's/^ *Total frames rendered: //p' | head -n 1)
   echo "frames drawn in 10 s of idle: ${frames:-?}"
+  # Memory peaks while the photo and banners are decoded, then settles within ~15 s of the start.
+  adb shell sleep 8
   pss=$(adb shell dumpsys meminfo "$PKG" | tr -d '\r' | sed -n 's/^ *TOTAL PSS: *\([0-9]*\).*/\1/p; s/^ *TOTAL: *\([0-9]*\).*/\1/p' | head -n 1)
   if [ -n "$pss" ]; then echo "memory (PSS): $(( pss / 1024 )) MB"; else echo "memory (PSS): ?"; fi
 fi

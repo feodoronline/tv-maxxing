@@ -48,9 +48,12 @@ the three photos at review time (Gaussian blur, these tints): white at 40 % glas
 3:1 over the dark rocks of the mist photo, hence 70 % (about 4.85:1) and the stronger scrims.
 **L3 must measure it on the TV** (screenshots, every screen, both themes, all photos) and raise
 the tint or the `ink2` opacity where a text falls short. Measured on the BRAVIA: the hint ran
-onto the snow of the peak photo at about 2:1, so text on the photo (title area, "All apps"
-heading) carries a soft 12 dp glow (`textShadow`: black at 70 % in dark, white at 80 % in
-light), and resting names under cards in dark use `ink` at 92 %.
+onto the snow of the peak photo at about 2:1. A soft glow on the letters was not enough, so a
+**title veil** sits behind the title block: an oval in the `textShadow` colour (black in dark,
+white in light; 55 % and 65 % opaque in its middle 60 %, fading out past the block's edges, 140
+dp beyond the text sideways and 150 dp tall). Measured on the BRAVIA: the hint at ≥ 4.8:1 in
+dark and ≥ 6:1 in light. Text on the photo also keeps a 12 dp glow, and resting names under
+cards in dark use `ink` at 92 %.
 
 ## 4. Backgrounds
 
