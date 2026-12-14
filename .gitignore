@@ -17,3 +17,6 @@ captures/
 
 # macOS
 .DS_Store
+
+# Rust
+target/
