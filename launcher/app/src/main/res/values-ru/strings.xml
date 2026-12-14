@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="loading">Загрузка приложений…</string>
-    <string name="no_apps">Приложения не найдены</string>
     <string name="cannot_open">Не удалось открыть %s</string>
+    <string name="search">Поиск</string>
+    <string name="settings">Настройки</string>
+    <string name="all_apps">Все приложения</string>
+    <string name="home">Главная</string>
+    <string name="favourites_position">ИЗБРАННОЕ · %1$d ИЗ %2$d</string>
+    <string name="home_hint">OK — открыть · удерживайте OK, чтобы упорядочить</string>
+    <string name="no_favourites_hint">Удерживайте OK на приложении в разделе «Все приложения», чтобы добавить его в избранное</string>
+    <string name="add_favourites">Добавить избранное</string>
+    <string name="search_unavailable">Голосовой поиск недоступен на этом телевизоре</string>
+    <plurals name="apps_count">
+        <item quantity="one">%d приложение · от А до Я</item>
+        <item quantity="few">%d приложения · от А до Я</item>
+        <item quantity="many">%d приложений · от А до Я</item>
+        <item quantity="other">%d приложения · от А до Я</item>
+    </plurals>
 </resources>

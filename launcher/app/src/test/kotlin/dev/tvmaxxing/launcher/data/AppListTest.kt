@@ -1,4 +1,4 @@
-package dev.tvmaxxing.launcher
+package dev.tvmaxxing.launcher.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

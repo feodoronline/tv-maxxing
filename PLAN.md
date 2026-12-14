@@ -351,6 +351,11 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
 4. **L3 — Pantalla de inicio:** el diseño de L1 con `HomeView` (Canvas): favoritas, banners,
    foto de fondo y cristal esmerilado, foco y animaciones, reloj, temas claro/oscuro/automático, botón de búsqueda por
    voz, "todas las apps"; textos en tres idiomas.
+   Hecho en el emulador (14-12-2026): fotos de Unsplash comprobadas como gratuitas (no Unsplash+)
+   y exportadas a WebP (410 KB); Inter e Inter Tight recortadas a latín y cirílico (245 KB); APK
+   final de 597 KB; arranque en ~90–100 ms, 0 fotogramas en reposo, 28–30 MB. El botón de
+   Ajustes abre de momento los ajustes de la TV (el panel propio llega en L4). Pendiente: probarlo
+   y medirlo en la BRAVIA, incluido el contraste sobre las fotos.
 5. **L4 — Ajustes y organizar:** pantalla de ajustes (tema, fondo, tarjetas, tamaño del texto,
    movimiento, reloj, idioma, acceso a los ajustes de la TV), modo edición (mover, quitar de
    favoritas, ocultar) y `LayoutStore`. Sin TV en directo ni entradas HDMI (fuera de v0.2).

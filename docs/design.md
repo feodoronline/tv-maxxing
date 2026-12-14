@@ -78,8 +78,9 @@ Frosted glass, never "liquid" refraction (it would keep the GPU busy all the tim
 
 - The background photo is blurred **once**, on a background thread: Gaussian blur with
   **σ = 24 dp**, then saturation **×1.6**, done on a copy reduced to 1/8 size (σ 3 px there) and
-  kept small: it is drawn scaled up, which costs nothing and looks the same. Cached on disk per
-  photo and screen size.
+  kept small: it is drawn scaled up, which costs nothing and looks the same. (It is computed in
+  memory each time the photo is loaded: on a 240×135 copy it takes a few milliseconds, so a disk
+  cache was not worth it.)
 - A glass panel draws, in order: its rounded-rect clip, the matching part of the blurred photo,
   the `glass` tint, a 1 dp `glassLine` border, a 1 dp `glassHighlight` line along the top inner
   edge, and the `glassShadow` under it. Nothing is recomputed while idle.

@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="loading">Cargando apps…</string>
-    <string name="no_apps">No se han encontrado apps</string>
     <string name="cannot_open">No se ha podido abrir %s</string>
+    <string name="search">Buscar</string>
+    <string name="settings">Ajustes</string>
+    <string name="all_apps">Todas las apps</string>
+    <string name="home">Inicio</string>
+    <string name="favourites_position">FAVORITAS · %1$d DE %2$d</string>
+    <string name="home_hint">OK para abrir · mantén pulsado OK para organizar</string>
+    <string name="no_favourites_hint">Mantén pulsado OK sobre una app en Todas las apps para añadirla a favoritas</string>
+    <string name="add_favourites">Añadir favoritas</string>
+    <string name="search_unavailable">La búsqueda por voz no está disponible en esta TV</string>
+    <plurals name="apps_count">
+        <item quantity="one">%d app · de la A a la Z</item>
+        <item quantity="many">%d apps · de la A a la Z</item>
+        <item quantity="other">%d apps · de la A a la Z</item>
+    </plurals>
 </resources>

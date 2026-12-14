@@ -1,4 +1,4 @@
-package dev.tvmaxxing.launcher
+package dev.tvmaxxing.launcher.data
 
 import android.content.Context
 import android.content.Intent

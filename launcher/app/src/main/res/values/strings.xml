@@ -1,7 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Maxx Launcher</string>
-    <string name="loading">Loading apps…</string>
-    <string name="no_apps">No apps found</string>
     <string name="cannot_open">Could not open %s</string>
+    <string name="search">Search</string>
+    <string name="settings">Settings</string>
+    <string name="all_apps">All apps</string>
+    <string name="home">Home</string>
+    <string name="favourites_position">FAVOURITES · %1$d OF %2$d</string>
+    <string name="home_hint">OK to open · hold OK to organise</string>
+    <string name="no_favourites_title" translatable="false">Maxx Launcher</string>
+    <string name="no_favourites_hint">Hold OK on an app in All apps to add it to your favourites</string>
+    <string name="add_favourites">Add favourites</string>
+    <string name="search_unavailable">Voice search is not available on this TV</string>
+    <plurals name="apps_count">
+        <item quantity="one">%d app · A to Z</item>
+        <item quantity="other">%d apps · A to Z</item>
+    </plurals>
 </resources>
