@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loading">Cargando apps…</string>
+    <string name="no_apps">No se han encontrado apps</string>
+    <string name="cannot_open">No se ha podido abrir %s</string>
+</resources>

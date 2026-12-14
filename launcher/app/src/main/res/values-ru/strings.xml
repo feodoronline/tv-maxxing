@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loading">Загрузка приложений…</string>
+    <string name="no_apps">Приложения не найдены</string>
+    <string name="cannot_open">Не удалось открыть %s</string>
+</resources>

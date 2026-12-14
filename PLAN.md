@@ -323,6 +323,16 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
 3. **L2 — Esqueleto:** JDK y SDK de Android (las licencias las acepta el usuario), proyecto Gradle,
    `MainActivity` como pantalla de inicio, lista de apps navegable con el mando sin diseño,
    `tools/dev/deploy.sh`, emulador de Android TV, y primeras mediciones en la BRAVIA.
+   Hecho (14-12-2026): OpenJDK 17 de Homebrew (el paquete Temurin pide contraseña de
+   administrador), Android Gradle Plugin 9.5.3 con Kotlin integrado, Gradle 9.9.4 con suma de
+   verificación, `compileSdk`/`targetSdk` 37, `minSdk` 26, sin dependencias. Emulador: Android TV
+   12 arm64 (no hay imágenes arm64 de Android 9 para Mac con Apple Silicon); lo propio de Android
+   9 se prueba en la BRAVIA. Medido en el emulador con la versión final: APK de 38 KB, arranque en
+   frío de ~100–115 ms, 0 fotogramas en 10 s de reposo, 20 MB de memoria.
+   **Aprendido:** en Android TV el launcher de Google tiene prioridad 2 en el filtro HOME, así que
+   el botón Inicio lo sigue eligiendo aunque otro launcher tenga el rol HOME (Android 10+) o sea
+   el preferido (Android 9). `bravia-maxx launcher install` (L5) tendrá que desactivarlo, y la
+   regla `needed_for_home` debe contar Maxx Launcher instalado y activo como launcher que funciona.
 4. **L3 — Pantalla de inicio:** el diseño de L1 con `HomeView` (Canvas): favoritas, banners,
    foto de fondo y cristal esmerilado, foco y animaciones, reloj, temas claro/oscuro/automático, botón de búsqueda por
    voz, "todas las apps"; textos en tres idiomas.

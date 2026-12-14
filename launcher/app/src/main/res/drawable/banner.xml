@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder 16:9 banner (320×180 px at xhdpi); the real one comes with the visual design (L3). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="160"
+    android:viewportHeight="90">
+    <path
+        android:fillColor="#15171A"
+        android:pathData="M0,0h160v90h-160z" />
+    <path
+        android:fillColor="#F5F6F8"
+        android:pathData="M56,62V28h8l16,20 16,-20h8v34h-8V41L80,60 64,41v21z" />
+</vector>
