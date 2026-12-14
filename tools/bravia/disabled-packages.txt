@@ -1,0 +1,22 @@
+# Rastreo y anuncios
+tv.samba.ssm
+com.sony.dtv.promos
+com.sony.dtv.sonyselect
+com.sony.dtv.sonyselect.overlay
+com.google.android.tvrecommendations
+com.sony.dtv.da.service
+com.qterics.da.product
+com.sony.dtv.sonybugreportsys
+com.google.android.tv.bugreportsender
+com.google.android.feedback
+# Apps inútiles (demo de tienda, YouView solo UK, apps de Google obsoletas)
+com.sony.dtv.demomode
+com.sony.dtv.demosupport
+com.sony.dtv.multiscreendemo
+com.sony.dtv.youview
+com.youview.tv.servicehost
+com.google.android.videos
+com.google.android.music
+com.google.android.play.games
+# Launcher de Google (sustituido por un launcher propio)
+com.google.android.tvlauncher
