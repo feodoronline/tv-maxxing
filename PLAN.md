@@ -180,7 +180,7 @@ Pantalla de 960×540 dp:
 
 Orden de trabajo de v0.1:
 1. **C0:** proyecto Rust, `scan` funcionando contra la red real.
-2. **C1:** conexión ADB nativa y `doctor`.
+2. **C1:** conexión ADB nativa y `doctor`. Agrupar las TVs por número de serie (`ro.serialno`) para que una TV con cable y Wi-Fi no salga dos veces.
 3. **C2:** formato de perfiles, `apps` y `debloat --dry-run`.
 4. **C3:** copias de seguridad, `debloat` real, `perf` y `restore`, probados en la KD-65AG8.
 5. **C4:** CI, `cargo-dist` y primera release.

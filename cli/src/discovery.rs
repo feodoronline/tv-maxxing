@@ -6,19 +6,27 @@
 //!    - Sony's local REST API (`POST /sony/system`, `getInterfaceInformation`), which needs no
 //!      authentication and confirms the exact model.
 //!    - TCP port 5555, which is open when "USB debugging" (network ADB) is enabled.
+//!
+//! mDNS answers can come from any device on the LAN, so everything they contain is untrusted:
+//! only private/link-local IPv4 addresses are probed, at most `MAX_HOSTS` of them, HTTP redirects
+//! are not followed, and all text is passed through [`clean`].
 
 use std::collections::BTreeMap;
-use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use mdns_sd::{ServiceDaemon, ServiceEvent};
+use mdns_sd::{ServiceDaemon, ServiceEvent, instance_name_unescaped};
 use serde::Serialize;
 use serde_json::{Value, json};
 
 const SERVICES: [&str; 2] = ["_androidtvremote2._tcp.local.", "_googlecast._tcp.local."];
 const ADB_PORT: u16 = 5555;
+/// Upper bound on hosts probed per scan, so a hostile mDNS responder cannot make us spawn
+/// thousands of threads or connections.
+const MAX_HOSTS: usize = 64;
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Tv {
@@ -30,11 +38,12 @@ pub struct Tv {
     /// Model reported by Sony's REST API (e.g. "KD-65AG8"). `None` if it is not a Sony.
     pub model: Option<String>,
     pub is_bravia: bool,
-    /// Network ADB (port 5555) accepts connections.
+    /// Port 5555 accepts TCP connections. The TV still has to authorize this computer
+    /// the first time ADB connects.
     pub adb_open: bool,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Sighting {
     name: Option<String>,
     cast_model: Option<String>,
@@ -46,10 +55,17 @@ pub fn scan(wait: Duration) -> Result<Vec<Tv>> {
 
     let probes: Vec<_> = sightings
         .into_iter()
-        .map(|(ip, s)| thread::spawn(move || probe(ip, s)))
+        .map(|(ip, s)| {
+            let fallback = unprobed(ip, s.clone());
+            (thread::spawn(move || probe(ip, s)), fallback)
+        })
         .collect();
 
-    let mut tvs: Vec<Tv> = probes.into_iter().filter_map(|h| h.join().ok()).collect();
+    // If a probe thread panics, keep the TV in the list with what mDNS told us.
+    let mut tvs: Vec<Tv> = probes
+        .into_iter()
+        .map(|(handle, fallback)| handle.join().unwrap_or(fallback))
+        .collect();
     tvs.sort_by_key(|tv| (!tv.is_bravia, tv.ip));
     Ok(tvs)
 }
@@ -68,15 +84,17 @@ fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
         for rx in &receivers {
             while let Ok(event) = rx.try_recv() {
                 let ServiceEvent::ServiceResolved(info) = event else { continue };
-                let is_cast = info.get_fullname().contains("_googlecast.");
-                let instance = info
-                    .get_fullname()
-                    .split("._")
-                    .next()
-                    .unwrap_or_default();
+                let is_cast = info.get_fullname().contains("._googlecast.");
 
                 for ip in info.get_addresses_v4() {
-                    let entry = found.entry(IpAddr::V4(ip)).or_default();
+                    if !is_local(ip) {
+                        continue;
+                    }
+                    let ip = IpAddr::V4(ip);
+                    if !found.contains_key(&ip) && found.len() >= MAX_HOSTS {
+                        continue;
+                    }
+                    let entry = found.entry(ip).or_default();
                     if is_cast {
                         // The cast TXT record carries the friendly name (fn) and model (md).
                         if let Some(v) = info.get_property_val_str("fn") {
@@ -86,7 +104,7 @@ fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
                             entry.cast_model = Some(clean(v));
                         }
                     } else if entry.name.is_none() {
-                        entry.name = Some(clean(instance));
+                        entry.name = Some(clean(&instance_name(info.get_fullname())));
                     }
                 }
             }
@@ -98,10 +116,24 @@ fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
     Ok(found)
 }
 
+/// Instance part of an mDNS full name ("Living Rm\. TV._service._tcp.local." → "Living Rm. TV").
+fn instance_name(fullname: &str) -> String {
+    let unescaped = instance_name_unescaped(fullname);
+    if unescaped.is_empty() {
+        fullname.split("._").next().unwrap_or_default().to_string()
+    } else {
+        unescaped
+    }
+}
+
+/// Only addresses that can belong to a device on this network.
+fn is_local(ip: Ipv4Addr) -> bool {
+    ip.is_private() || ip.is_link_local()
+}
+
 fn probe(ip: IpAddr, s: Sighting) -> Tv {
     let model = sony_model(ip);
-    let is_bravia = model.is_some()
-        || s.cast_model.as_deref().is_some_and(|m| m.to_uppercase().contains("BRAVIA"));
+    let is_bravia = is_bravia(model.as_deref(), s.cast_model.as_deref());
     Tv {
         ip,
         name: s.name,
@@ -112,15 +144,36 @@ fn probe(ip: IpAddr, s: Sighting) -> Tv {
     }
 }
 
+fn unprobed(ip: IpAddr, s: Sighting) -> Tv {
+    Tv {
+        ip,
+        is_bravia: is_bravia(None, s.cast_model.as_deref()),
+        name: s.name,
+        cast_model: s.cast_model,
+        model: None,
+        adb_open: false,
+    }
+}
+
+fn is_bravia(sony_model: Option<&str>, cast_model: Option<&str>) -> bool {
+    sony_model.is_some() || cast_model.is_some_and(|m| m.to_uppercase().contains("BRAVIA"))
+}
+
 /// Asks Sony's REST API for the model name. Returns `None` for non-Sony devices.
 fn sony_model(ip: IpAddr) -> Option<String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(2)))
+        .timeout_global(Some(PROBE_TIMEOUT))
+        .max_redirects(0)
         .build()
         .into();
     let body = json!({"method": "getInterfaceInformation", "id": 1, "params": [], "version": "1.0"});
     let mut resp = agent.post(format!("http://{ip}/sony/system")).send_json(&body).ok()?;
     let v: Value = resp.body_mut().read_json().ok()?;
+    parse_sony_model(&v)
+}
+
+/// Model name from a `getInterfaceInformation` response, if the device is a TV.
+fn parse_sony_model(v: &Value) -> Option<String> {
     let info = v.get("result")?.get(0)?;
     if info.get("productCategory")?.as_str()? != "tv" {
         return None;
@@ -129,28 +182,83 @@ fn sony_model(ip: IpAddr) -> Option<String> {
 }
 
 /// Text from the network (mDNS TXT records, HTTP responses) can come from any device on the LAN.
-/// Replace control characters (ESC, C1, newlines...) so it cannot inject terminal escape
-/// sequences, and cap its length.
-fn clean(s: &str) -> String {
+/// Replace control characters (ESC, C1, newlines...) and Unicode bidi/format characters so it
+/// cannot inject terminal escape sequences or reorder the output, and cap its length.
+pub fn clean(s: &str) -> String {
     const MAX_CHARS: usize = 64;
     s.chars()
         .take(MAX_CHARS)
-        .map(|c| if c.is_control() { '?' } else { c })
+        .map(|c| if c.is_control() || is_format_char(c) { '?' } else { c })
         .collect()
 }
 
+fn is_format_char(c: char) -> bool {
+    matches!(c,
+        '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
 fn port_open(ip: IpAddr, port: u16) -> bool {
-    TcpStream::connect_timeout(&SocketAddr::new(ip, port), Duration::from_secs(2)).is_ok()
+    TcpStream::connect_timeout(&SocketAddr::new(ip, port), PROBE_TIMEOUT).is_ok()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::clean;
+    use super::*;
 
     #[test]
     fn clean_strips_control_chars_and_caps_length() {
         assert_eq!(clean("KD-65AG8"), "KD-65AG8");
         assert_eq!(clean("evil\x1b]0;pwned\x07\u{9b}31m\n"), "evil?]0;pwned??31m?");
         assert_eq!(clean(&"a".repeat(200)).chars().count(), 64);
+    }
+
+    #[test]
+    fn clean_strips_bidi_and_format_chars() {
+        assert_eq!(clean("TV\u{202E}gnp.exe"), "TV?gnp.exe");
+        assert_eq!(clean("a\u{2028}b\u{FEFF}c\u{200B}d"), "a?b?c?d");
+    }
+
+    #[test]
+    fn instance_name_is_unescaped() {
+        assert_eq!(
+            instance_name("Living Rm\\. TV._androidtvremote2._tcp.local."),
+            "Living Rm. TV"
+        );
+        assert_eq!(instance_name("KD-65AG8._androidtvremote2._tcp.local."), "KD-65AG8");
+    }
+
+    #[test]
+    fn only_local_addresses() {
+        assert!(is_local(Ipv4Addr::new(192, 168, 1, 30)));
+        assert!(is_local(Ipv4Addr::new(10, 0, 0, 5)));
+        assert!(is_local(Ipv4Addr::new(169, 254, 3, 4)));
+        assert!(!is_local(Ipv4Addr::new(8, 8, 8, 8)));
+        assert!(!is_local(Ipv4Addr::LOCALHOST));
+        assert!(!is_local(Ipv4Addr::BROADCAST));
+    }
+
+    #[test]
+    fn parses_real_bravia_response() {
+        // Captured from a KD-65AG8.
+        let v = json!({"result":[{"productCategory":"tv","productName":"BRAVIA",
+            "modelName":"KD-65AG8","serverName":"","interfaceVersion":"5.4.0"}],"id":1});
+        assert_eq!(parse_sony_model(&v).as_deref(), Some("KD-65AG8"));
+    }
+
+    #[test]
+    fn rejects_non_tv_and_errors() {
+        let soundbar = json!({"result":[{"productCategory":"audio","modelName":"HT-ZF9"}],"id":1});
+        let error = json!({"error":[12,"getInterfaceInformation"],"id":1});
+        assert_eq!(parse_sony_model(&soundbar), None);
+        assert_eq!(parse_sony_model(&error), None);
+        assert_eq!(parse_sony_model(&json!("nonsense")), None);
+    }
+
+    #[test]
+    fn bravia_detection() {
+        assert!(is_bravia(Some("KD-65AG8"), None));
+        assert!(is_bravia(None, Some("BRAVIA 4K GB ATV3")));
+        assert!(!is_bravia(None, Some("Chromecast")));
+        assert!(!is_bravia(None, None));
     }
 }

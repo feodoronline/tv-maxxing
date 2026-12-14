@@ -2,6 +2,8 @@
 name = "bravia-maxx"
 version = "0.1.0"
 edition = "2024"
+description = "Clean up, speed up and restyle Sony BRAVIA Android TVs"
+license = "MIT"
 
 [dependencies]
 anyhow = "1.0.105"
