@@ -73,21 +73,20 @@ fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
                     .get_fullname()
                     .split("._")
                     .next()
-                    .unwrap_or_default()
-                    .to_string();
+                    .unwrap_or_default();
 
                 for ip in info.get_addresses_v4() {
                     let entry = found.entry(IpAddr::V4(ip)).or_default();
                     if is_cast {
                         // The cast TXT record carries the friendly name (fn) and model (md).
                         if let Some(v) = info.get_property_val_str("fn") {
-                            entry.name = Some(v.to_string());
+                            entry.name = Some(clean(v));
                         }
                         if let Some(v) = info.get_property_val_str("md") {
-                            entry.cast_model = Some(v.to_string());
+                            entry.cast_model = Some(clean(v));
                         }
                     } else if entry.name.is_none() {
-                        entry.name = Some(instance.clone());
+                        entry.name = Some(clean(instance));
                     }
                 }
             }
@@ -126,9 +125,32 @@ fn sony_model(ip: IpAddr) -> Option<String> {
     if info.get("productCategory")?.as_str()? != "tv" {
         return None;
     }
-    info.get("modelName")?.as_str().map(str::to_string)
+    info.get("modelName")?.as_str().map(clean)
+}
+
+/// Text from the network (mDNS TXT records, HTTP responses) can come from any device on the LAN.
+/// Replace control characters (ESC, C1, newlines...) so it cannot inject terminal escape
+/// sequences, and cap its length.
+fn clean(s: &str) -> String {
+    const MAX_CHARS: usize = 64;
+    s.chars()
+        .take(MAX_CHARS)
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
 }
 
 fn port_open(ip: IpAddr, port: u16) -> bool {
     TcpStream::connect_timeout(&SocketAddr::new(ip, port), Duration::from_secs(2)).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean;
+
+    #[test]
+    fn clean_strips_control_chars_and_caps_length() {
+        assert_eq!(clean("KD-65AG8"), "KD-65AG8");
+        assert_eq!(clean("evil\x1b]0;pwned\x07\u{9b}31m\n"), "evil?]0;pwned??31m?");
+        assert_eq!(clean(&"a".repeat(200)).chars().count(), 64);
+    }
 }
