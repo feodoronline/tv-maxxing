@@ -1,5 +1,7 @@
 mod actions;
 mod adb;
+mod backup;
+mod changes;
 mod device;
 mod discovery;
 mod i18n;
@@ -71,6 +73,39 @@ enum Command {
         #[arg(long)]
         include_caution: bool,
     },
+    Perf {
+        #[command(flatten)]
+        args: TvArgs,
+        #[arg(long, default_value = "0.5", value_parser = parse_speed)]
+        animations: changes::Scale,
+        #[arg(long)]
+        measure: bool,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    Restore {
+        #[command(flatten)]
+        args: TvArgs,
+        #[arg(long)]
+        backup: Option<std::path::PathBuf>,
+        #[arg(long, conflicts_with = "backup")]
+        all: bool,
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        dry_run: bool,
+    },
+}
+
+/// `--animations`: 0 (off), 0.5 or 1.
+fn parse_speed(value: &str) -> Result<changes::Scale, String> {
+    match value.replace(',', ".").as_str() {
+        "0" => Ok(0.0),
+        "0.5" => Ok(0.5),
+        "1" => Ok(1.0),
+        _ => Err("0, 0.5, 1".into()),
+    }
+    .and_then(|v| changes::Scale::new(v).map_err(|e| e.to_string()))
 }
 
 /// Puts the help texts of `lang` into the clap command.
@@ -137,6 +172,30 @@ fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
             .mut_arg("only", |a| a.help(t.only).value_name(t.categories_word))
             .mut_arg("include_caution", |a| a.help(t.include_caution))
         })
+        .mut_subcommand("perf", |s| {
+            tv_command(s, t, "perf", &leaf_with_args, t.perf_about, t.perf_long)
+                .mut_arg("animations", |a| {
+                    a.help(t.animations_help)
+                        .value_name(t.speed_word)
+                        .hide_default_value(true)
+                })
+                .mut_arg("measure", |a| a.help(t.measure_help))
+                .mut_arg("dry_run", |a| a.help(t.dry_run))
+        })
+        .mut_subcommand("restore", |s| {
+            tv_command(
+                s,
+                t,
+                "restore",
+                &leaf_with_args,
+                t.restore_about,
+                t.restore_long,
+            )
+            .mut_arg("backup", |a| a.help(t.backup_help).value_name(t.file_word))
+            .mut_arg("all", |a| a.help(t.all_help))
+            .mut_arg("list", |a| a.help(t.list_help))
+            .mut_arg("dry_run", |a| a.help(t.dry_run))
+        })
 }
 
 /// Help texts of the options every TV command shares (`TvArgs`).
@@ -177,10 +236,38 @@ fn main() -> ExitCode {
         Command::Apps { args, all } => apps(lang, &args, all),
         Command::Debloat {
             args,
-            dry_run: _, // the only mode in this version
+            dry_run,
             only,
             include_caution,
-        } => debloat(lang, &args, only.as_ref(), include_caution),
+        } => actions::debloat::run(lang, &args, only.as_ref(), include_caution, dry_run),
+        Command::Perf {
+            args,
+            animations,
+            measure,
+            dry_run,
+        } => {
+            if measure {
+                actions::perf::run_measure(lang, &args)
+            } else {
+                actions::perf::run(lang, &args, animations, dry_run)
+            }
+        }
+        Command::Restore {
+            args,
+            backup,
+            all,
+            list,
+            dry_run,
+        } => actions::restore::run(
+            lang,
+            &args,
+            &actions::restore::Options {
+                backup,
+                all,
+                list,
+                dry_run,
+            },
+        ),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -290,38 +377,6 @@ fn apps(lang: Lang, args: &TvArgs, all: bool) -> Result<()> {
     Ok(())
 }
 
-fn debloat(
-    lang: Lang,
-    args: &TvArgs,
-    only: Option<&profile::Categories>,
-    include_caution: bool,
-) -> Result<()> {
-    let s = session::open(lang, args)?;
-    let packages = s
-        .info
-        .packages
-        .as_ref()
-        .context(lang.texts().err_read_apps)?;
-    let home = s.info.home_package.as_deref();
-    let plan = profile::plan(&s.profiles.apps, packages, home, only, include_caution);
-    if args.json {
-        let report = actions::debloat::PlanReport {
-            tv: &s.tv,
-            profile: s.profiles.summary(),
-            plan: &plan,
-            dry_run: true,
-        };
-        println!("{}", serde_json::to_string_pretty(&report)?);
-    } else {
-        let who = session::describe(&s.tv);
-        println!(
-            "{}",
-            actions::debloat::render(lang, &who, &s.profiles, &plan)
-        );
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,7 +398,7 @@ mod tests {
             localize(Cli::command(), lang).debug_assert();
             let mut cmd = localize(Cli::command(), lang);
             cmd.build();
-            for sub in ["scan", "doctor", "apps", "debloat"] {
+            for sub in ["scan", "doctor", "apps", "debloat", "perf", "restore"] {
                 let help = cmd
                     .find_subcommand_mut(sub)
                     .unwrap()

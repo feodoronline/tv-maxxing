@@ -42,6 +42,66 @@ pub struct Session {
     pub tv: Tv,
     pub info: DeviceInfo,
     pub profiles: Selection,
+    lang: Lang,
+    /// Taken while a command runs on another thread (see `with_shell`).
+    shell: Option<Box<dyn Shell>>,
+}
+
+/// Applying a batch of changes takes a few seconds; this only catches a TV that stops answering.
+const APPLY_TIMEOUT: Duration = Duration::from_secs(120);
+
+impl Session {
+    /// Runs `f` with the TV's shell on another thread, giving up if the TV stops answering.
+    pub fn with_shell<T: Send + 'static>(
+        &mut self,
+        f: impl FnOnce(&dyn Shell) -> T + Send + 'static,
+    ) -> Result<T> {
+        let t = self.lang.texts();
+        let shell = self.shell.take().ok_or_else(|| anyhow!(t.err_timeout))?;
+        let (shell, out) = with_timeout(APPLY_TIMEOUT, move || {
+            let out = f(shell.as_ref());
+            (shell, out)
+        })
+        .ok_or_else(|| anyhow!(t.err_timeout))?;
+        self.shell = Some(shell);
+        Ok(out)
+    }
+
+    /// Reads the TV again, to check what a change did.
+    pub fn reread(&mut self) -> Result<()> {
+        let t = self.lang.texts();
+        self.info = self
+            .with_shell(|sh| device::collect(sh))?
+            .context(t.err_connect)?;
+        Ok(())
+    }
+
+    /// The installed packages, or an error if the TV did not give them.
+    pub fn packages(&self) -> Result<&device::Packages> {
+        self.info
+            .packages
+            .as_ref()
+            .context(self.lang.texts().err_read_apps)
+    }
+}
+
+/// Asks before changing the TV. `--yes` skips the question; without a terminal and without
+/// `--yes`, nothing is changed.
+pub fn confirm(lang: Lang, question: &str, yes: bool) -> Result<()> {
+    if yes {
+        return Ok(());
+    }
+    if !std::io::stdin().is_terminal() {
+        bail!(lang.texts().err_needs_yes);
+    }
+    eprint!("{question} ");
+    let mut answer = String::new();
+    std::io::stdin().lock().read_line(&mut answer)?;
+    if i18n::is_yes(&answer) {
+        Ok(())
+    } else {
+        bail!(lang.texts().cancelled)
+    }
 }
 
 /// Picks the TV, connects, reads it and chooses its profiles. Prints progress to stderr
@@ -67,7 +127,7 @@ pub fn open(lang: Lang, args: &TvArgs) -> Result<Session> {
         .map_err(|e| connect_error(lang, e))?;
     // Not being able to save it only means the question comes again next time.
     let _ = known::remember(tv.ip, tv.name.as_deref());
-    let info = read_device(lang, shell)?;
+    let (shell, info) = read_device(lang, shell)?;
 
     let profiles = profile::select(info.product.as_deref(), info.android.as_deref(), custom)?;
     if profiles.forced_mismatch {
@@ -79,14 +139,23 @@ pub fn open(lang: Lang, args: &TvArgs) -> Result<Session> {
             )
         );
     }
-    Ok(Session { tv, info, profiles })
+    Ok(Session {
+        tv,
+        info,
+        profiles,
+        lang,
+        shell: Some(shell),
+    })
 }
 
-fn read_device(lang: Lang, shell: Box<dyn Shell>) -> Result<DeviceInfo> {
+fn read_device(lang: Lang, shell: Box<dyn Shell>) -> Result<(Box<dyn Shell>, DeviceInfo)> {
     let t = lang.texts();
-    with_timeout(READ_TIMEOUT, move || device::collect(shell.as_ref()))
-        .ok_or_else(|| anyhow!(t.err_timeout))?
-        .context(t.err_connect)
+    let (shell, info) = with_timeout(READ_TIMEOUT, move || {
+        let info = device::collect(shell.as_ref());
+        (shell, info)
+    })
+    .ok_or_else(|| anyhow!(t.err_timeout))?;
+    Ok((shell, info.context(t.err_connect)?))
 }
 
 /// "KD-65AG8 (192.168.1.30)", or just the address when the TV has no name.

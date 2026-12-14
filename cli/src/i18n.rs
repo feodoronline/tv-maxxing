@@ -224,6 +224,156 @@ impl Lang {
         }
     }
 
+    pub fn confirm_debloat(self, n: usize) -> String {
+        match (self, n) {
+            (Lang::En, 1) => "Disable this app? A backup is saved first. [y/N]".into(),
+            (Lang::En, _) => format!("Disable these {n} apps? A backup is saved first. [y/N]"),
+            (Lang::Es, 1) => {
+                "¿Desactivar esta app? Antes se guarda una copia de seguridad. [s/N]".into()
+            }
+            (Lang::Es, _) => {
+                format!("¿Desactivar estas {n} apps? Antes se guarda una copia de seguridad. [s/N]")
+            }
+            (Lang::Ru, _) => format!(
+                "Отключить приложения из плана ({n})? Сначала будет сохранена резервная копия. [д/Н]"
+            ),
+        }
+    }
+
+    pub fn confirm_changes(self, n: usize) -> String {
+        match (self, n) {
+            (Lang::En, 1) => "Apply this change? A backup is saved first. [y/N]".into(),
+            (Lang::En, _) => format!("Apply these {n} changes? A backup is saved first. [y/N]"),
+            (Lang::Es, 1) => {
+                "¿Aplicar este cambio? Antes se guarda una copia de seguridad. [s/N]".into()
+            }
+            (Lang::Es, _) => {
+                format!("¿Aplicar estos {n} cambios? Antes se guarda una copia de seguridad. [s/N]")
+            }
+            (Lang::Ru, _) => {
+                format!("Применить изменения ({n})? Сначала будет сохранена резервная копия. [д/Н]")
+            }
+        }
+    }
+
+    pub fn backup_saved(self, path: &str) -> String {
+        match self {
+            Lang::En => format!("Backup saved: {path}"),
+            Lang::Es => format!("Copia de seguridad guardada: {path}"),
+            Lang::Ru => format!("Резервная копия сохранена: {path}"),
+        }
+    }
+
+    pub fn disabled_count(self, n: usize) -> String {
+        match (self, n) {
+            (Lang::En, 1) => "Disabled 1 app.".into(),
+            (Lang::En, _) => format!("Disabled {n} apps."),
+            (Lang::Es, 1) => "Se ha desactivado 1 app.".into(),
+            (Lang::Es, _) => format!("Se han desactivado {n} apps."),
+            (Lang::Ru, _) => format!("Отключено приложений: {n}."),
+        }
+    }
+
+    pub fn perf_title(self, who: &str) -> String {
+        match self {
+            Lang::En => format!("Animations on {who}:"),
+            Lang::Es => format!("Animaciones en {who}:"),
+            Lang::Ru => format!("Анимации на {who}:"),
+        }
+    }
+
+    pub fn perf_nothing(self, scale: &str) -> String {
+        match self {
+            Lang::En => format!("The animations are already at {scale}; nothing to change."),
+            Lang::Es => format!("Las animaciones ya están a {scale}; no hay nada que cambiar."),
+            Lang::Ru => format!("Анимации уже {scale}; менять нечего."),
+        }
+    }
+
+    pub fn measure_go_home(self, on_screen: &str) -> String {
+        match self {
+            Lang::En => format!(
+                "The screen is showing {on_screen}, not the home screen. Press Home, leave the remote alone and run this again."
+            ),
+            Lang::Es => format!(
+                "En pantalla está {on_screen}, no la pantalla de inicio. Pulsa Inicio, no toques el mando y vuelve a ejecutarlo."
+            ),
+            Lang::Ru => format!(
+                "Сейчас на экране {on_screen}, а не главный экран. Нажмите «Домой», не трогайте пульт и запустите команду снова."
+            ),
+        }
+    }
+
+    pub fn measuring(self, secs: u64) -> String {
+        match self {
+            Lang::En => {
+                format!("Measuring the home screen for {secs} s; don't touch the remote...")
+            }
+            Lang::Es => {
+                format!("Midiendo la pantalla de inicio durante {secs} s; no toques el mando...")
+            }
+            Lang::Ru => format!("Измерение главного экрана ({secs} с); не трогайте пульт..."),
+        }
+    }
+
+    pub fn fps_value(self, x: &str) -> String {
+        match self {
+            Lang::En => format!("{x} per second"),
+            Lang::Es => format!("{x} por segundo"),
+            Lang::Ru => format!("{x} в секунду"),
+        }
+    }
+
+    pub fn cpu_value(self, x: &str) -> String {
+        match self {
+            Lang::En => format!("{x}% of one core"),
+            Lang::Es => format!("{x} % de un núcleo"),
+            Lang::Ru => format!("{x}% одного ядра"),
+        }
+    }
+
+    pub fn restore_title(self, date: &str, action: &str) -> String {
+        match self {
+            Lang::En => format!("Restore the backup of {date} (made before {action}):"),
+            Lang::Es => format!("Restaurar la copia del {date} (hecha antes de {action}):"),
+            Lang::Ru => format!("Восстановить копию от {date} (сделана перед {action}):"),
+        }
+    }
+
+    pub fn restore_all_title(self, n: usize) -> String {
+        match (self, n) {
+            (Lang::En, 1) => "Undo every change bravia-maxx made (1 backup):".into(),
+            (Lang::En, _) => format!("Undo every change bravia-maxx made ({n} backups):"),
+            (Lang::Es, 1) => "Deshacer todos los cambios de bravia-maxx (1 copia):".into(),
+            (Lang::Es, _) => format!("Deshacer todos los cambios de bravia-maxx ({n} copias):"),
+            (Lang::Ru, _) => format!("Отменить все изменения bravia-maxx (копий: {n}):"),
+        }
+    }
+
+    pub fn missing_apps(self, list: &str) -> String {
+        match self {
+            Lang::En => format!("No longer installed, left as they are: {list}"),
+            Lang::Es => format!("Ya no están instaladas y se dejan como están: {list}"),
+            Lang::Ru => format!("Больше не установлены, оставлены как есть: {list}"),
+        }
+    }
+
+    pub fn backup_other_tv(self, name: &str) -> String {
+        match self {
+            Lang::En => format!("This backup is from another TV ({name}); it was not used."),
+            Lang::Es => format!("Esta copia es de otra TV ({name}); no se ha usado."),
+            Lang::Ru => format!("Эта копия от другого телевизора ({name}); она не использована."),
+        }
+    }
+
+    pub fn backup_counts(self, apps: usize, settings: usize) -> String {
+        match self {
+            Lang::En => format!("{apps} apps, {settings} settings"),
+            Lang::Es => format!("{apps} apps, {settings} ajustes"),
+            Lang::Ru => format!("приложений: {apps}, настроек: {settings}"),
+        }
+    }
+
     /// Shown when no BRAVIA was found but other Android TVs were hidden.
     pub fn only_others_found(self, n: usize) -> String {
         match (self, n) {
@@ -428,9 +578,34 @@ pub struct Texts {
     pub plan_caution: &'static str,
     pub plan_kept: &'static str,
     pub plan_nothing: &'static str,
-    pub plan_preview_only: &'static str,
     pub plan_none: &'static str,
     pub err_read_apps: &'static str,
+    pub dry_run_footer: &'static str,
+    pub err_needs_yes: &'static str,
+    pub err_backup: &'static str,
+    pub not_applied: &'static str,
+    pub failed_heading: &'static str,
+    pub undo_hint: &'static str,
+    pub verb_enable: &'static str,
+    pub verb_disable: &'static str,
+    pub done: &'static str,
+    pub perf_about: &'static str,
+    pub perf_long: &'static str,
+    pub animations_help: &'static str,
+    pub speed_word: &'static str,
+    pub measure_help: &'static str,
+    pub measure_no_home: &'static str,
+    pub label_fps: &'static str,
+    pub label_cpu: &'static str,
+    pub measure_note: &'static str,
+    pub restore_about: &'static str,
+    pub restore_long: &'static str,
+    pub backup_help: &'static str,
+    pub all_help: &'static str,
+    pub list_help: &'static str,
+    pub no_backups: &'static str,
+    pub restore_nothing: &'static str,
+    pub measure_nothing_on_screen: &'static str,
     // Output
     pub error: &'static str,
     pub scan_failed: &'static str,
@@ -498,9 +673,9 @@ const EN: Texts = Texts {
     apps_about: "List the TV's apps and what the profile says about them (changes nothing)",
     apps_long: "List the TV's apps: those in the profile first, with their state, category, risk and reason.\n\nIt only reads; nothing is changed on the TV.",
     apps_all: "Also list the apps that are not in the profile (--json always includes them)",
-    debloat_about: "Show which apps would be disabled and why (this version changes nothing)",
-    debloat_long: "Show the plan to disable tracking, ads and useless apps, grouped by category, with the reason for each.\n\nThis version only shows the plan; nothing is changed on the TV. Apps are never uninstalled.",
-    dry_run: "Only show the plan (in this version it always does)",
+    debloat_about: "Disable tracking, ads and useless apps, after showing the plan and asking",
+    debloat_long: "Show the plan to disable tracking, ads and useless apps, grouped by category with the reason for each, and apply it after asking.\n\nA backup is saved first; bravia-maxx restore undoes it. Apps are never uninstalled.",
+    dry_run: "Only show the plan; change nothing",
     only: "Only these categories, separated by commas: tracking, ads, bloat, launcher",
     categories_word: "CATEGORIES",
     include_caution: "Also include apps marked \"caution\"",
@@ -525,9 +700,34 @@ const EN: Texts = Texts {
     plan_caution: "Not included because they need care (add --include-caution):",
     plan_kept: "Kept so the TV keeps a home screen (set another launcher as home first):",
     plan_nothing: "Nothing to disable: every app in the profile is already disabled or not installed.",
-    plan_preview_only: "Nothing was changed on the TV. This version only shows the plan; applying it comes in the next one.",
     plan_none: "Nothing to disable.",
     err_read_apps: "Could not read the list of apps from the TV",
+    dry_run_footer: "Nothing was changed on the TV (--dry-run).",
+    err_needs_yes: "This changes the TV, so it needs your confirmation: run it in a terminal, or add --yes.",
+    err_backup: "Could not save the backup, so nothing was changed",
+    not_applied: "the TV accepted it but did not apply it",
+    failed_heading: "These changes failed:",
+    undo_hint: "To undo it: bravia-maxx restore",
+    verb_enable: "enable",
+    verb_disable: "disable",
+    done: "Done.",
+    perf_about: "Make the TV feel faster: animations at 0.5x (asks first, with a backup)",
+    perf_long: "Change the animation speed of the TV (0.5x by default), after showing the change and asking. A backup is saved first; bravia-maxx restore undoes it.\n\nWith --measure, measure how much the home screen uses while idle instead; that changes nothing.",
+    animations_help: "Animation speed: 0 (off), 0.5 or 1 (normal)",
+    speed_word: "SPEED",
+    measure_help: "Measure how much the home screen uses while idle (changes nothing)",
+    measure_no_home: "Could not find which app is the home screen",
+    label_fps: "Frames while idle",
+    label_cpu: "CPU",
+    measure_note: "While nobody touches the remote, a home screen should draw 0 frames and use almost no CPU.",
+    restore_about: "Put the TV back as it was before the last change (asks first)",
+    restore_long: "Put the TV back as it was in a backup: by default, before the last debloat or perf. --all goes back to before the first change bravia-maxx made.\n\nThe current state is saved first, so a restore can be undone too.",
+    backup_help: "Restore this backup file instead of the latest one",
+    all_help: "Undo every change bravia-maxx made on this TV",
+    list_help: "List the backups of this TV",
+    no_backups: "There are no backups of this TV yet: bravia-maxx has not changed anything on it.",
+    restore_nothing: "The TV is already as in the backup; nothing to change.",
+    measure_nothing_on_screen: "Nothing is on screen (the TV may be in standby or showing its screensaver). Press Home, leave the remote alone and run this again.",
     error: "Error",
     scan_failed: "Could not search the network",
     detail: "technical detail",
@@ -597,9 +797,9 @@ const ES: Texts = Texts {
     apps_about: "Lista las apps de la TV y lo que dice el perfil de ellas (no cambia nada)",
     apps_long: "Lista las apps de la TV: primero las del perfil, con su estado, categoría, riesgo y motivo.\n\nSolo lee; no cambia nada en la TV.",
     apps_all: "Lista también las apps que no están en el perfil (--json las incluye siempre)",
-    debloat_about: "Muestra qué apps se desactivarían y por qué (esta versión no cambia nada)",
-    debloat_long: "Muestra el plan para desactivar rastreo, anuncios y apps inútiles, agrupado por categoría y con el motivo de cada una.\n\nEsta versión solo muestra el plan; no cambia nada en la TV. Nunca se desinstala ninguna app.",
-    dry_run: "Solo muestra el plan (en esta versión, siempre)",
+    debloat_about: "Desactiva rastreo, anuncios y apps inútiles, tras enseñar el plan y preguntar",
+    debloat_long: "Muestra el plan para desactivar rastreo, anuncios y apps inútiles, agrupado por categoría y con el motivo de cada una, y lo aplica tras preguntar.\n\nAntes guarda una copia de seguridad; bravia-maxx restore lo deshace. Nunca se desinstala ninguna app.",
+    dry_run: "Solo muestra el plan; no cambia nada",
     only: "Solo estas categorías, separadas por comas: tracking, ads, bloat, launcher",
     categories_word: "CATEGORÍAS",
     include_caution: "Incluye también las apps marcadas con \"precaución\"",
@@ -624,9 +824,34 @@ const ES: Texts = Texts {
     plan_caution: "No incluidas porque requieren precaución (añade --include-caution):",
     plan_kept: "Se mantienen para que la TV conserve una pantalla de inicio (pon antes otro launcher como inicio):",
     plan_nothing: "Nada que desactivar: todas las apps del perfil ya están desactivadas o no están instaladas.",
-    plan_preview_only: "No se ha cambiado nada en la TV. Esta versión solo muestra el plan; aplicarlo llegará en la siguiente.",
     plan_none: "Nada que desactivar.",
     err_read_apps: "No se ha podido leer la lista de apps de la TV",
+    dry_run_footer: "No se ha cambiado nada en la TV (--dry-run).",
+    err_needs_yes: "Esto cambia la TV, así que necesita tu confirmación: ejecútalo en un terminal o añade --yes.",
+    err_backup: "No se ha podido guardar la copia de seguridad, así que no se ha cambiado nada",
+    not_applied: "la TV lo aceptó pero no lo aplicó",
+    failed_heading: "Estos cambios han fallado:",
+    undo_hint: "Para deshacerlo: bravia-maxx restore",
+    verb_enable: "activar",
+    verb_disable: "desactivar",
+    done: "Hecho.",
+    perf_about: "Hace que la TV vaya más ágil: animaciones a 0,5x (pregunta antes y guarda una copia)",
+    perf_long: "Cambia la velocidad de las animaciones de la TV (0,5x por defecto) tras enseñar el cambio y preguntar. Antes guarda una copia de seguridad; bravia-maxx restore lo deshace.\n\nCon --measure, en cambio, mide cuánto consume la pantalla de inicio en reposo; eso no cambia nada.",
+    animations_help: "Velocidad de las animaciones: 0 (sin animaciones), 0.5 o 1 (normal)",
+    speed_word: "VELOCIDAD",
+    measure_help: "Mide cuánto consume la pantalla de inicio en reposo (no cambia nada)",
+    measure_no_home: "No se ha podido saber qué app es la pantalla de inicio",
+    label_fps: "Fotogramas en reposo",
+    label_cpu: "CPU",
+    measure_note: "Mientras nadie toca el mando, una pantalla de inicio debería dibujar 0 fotogramas y casi no usar CPU.",
+    restore_about: "Deja la TV como estaba antes del último cambio (pregunta antes)",
+    restore_long: "Deja la TV como estaba en una copia de seguridad: por defecto, antes del último debloat o perf. --all vuelve a antes del primer cambio que hizo bravia-maxx.\n\nAntes guarda el estado actual, así que también se puede deshacer una restauración.",
+    backup_help: "Restaura este archivo de copia en vez de la última",
+    all_help: "Deshace todos los cambios que bravia-maxx hizo en esta TV",
+    list_help: "Lista las copias de seguridad de esta TV",
+    no_backups: "Todavía no hay copias de esta TV: bravia-maxx no ha cambiado nada en ella.",
+    restore_nothing: "La TV ya está como en la copia; no hay nada que cambiar.",
+    measure_nothing_on_screen: "No hay nada en pantalla (la TV puede estar en reposo o con el salvapantallas). Pulsa Inicio, no toques el mando y vuelve a ejecutarlo.",
     error: "Error",
     scan_failed: "No se ha podido buscar en la red",
     detail: "detalle técnico",
@@ -698,9 +923,9 @@ const RU: Texts = Texts {
     apps_about: "Показать приложения телевизора и что о них говорит профиль (ничего не меняет)",
     apps_long: "Показать приложения телевизора: сначала из профиля, с состоянием, категорией, риском и причиной.\n\nТолько читает данные; на телевизоре ничего не меняется.",
     apps_all: "Показать также приложения, которых нет в профиле (в --json они есть всегда)",
-    debloat_about: "Показать, какие приложения будут отключены и почему (эта версия ничего не меняет)",
-    debloat_long: "Показать план отключения слежки, рекламы и ненужных приложений по категориям, с причиной для каждого.\n\nЭта версия только показывает план; на телевизоре ничего не меняется. Приложения никогда не удаляются.",
-    dry_run: "Только показать план (в этой версии — всегда)",
+    debloat_about: "Отключить слежку, рекламу и ненужные приложения, показав план и спросив подтверждение",
+    debloat_long: "Показать план отключения слежки, рекламы и ненужных приложений по категориям, с причиной для каждого, и применить его после подтверждения.\n\nСначала сохраняется резервная копия; bravia-maxx restore всё отменяет. Приложения никогда не удаляются.",
+    dry_run: "Только показать план, ничего не меняя",
     only: "Только эти категории через запятую: tracking, ads, bloat, launcher",
     categories_word: "КАТЕГОРИИ",
     include_caution: "Добавить в план и приложения с пометкой «осторожно»",
@@ -725,9 +950,34 @@ const RU: Texts = Texts {
     plan_caution: "Не вошли в план, так как требуют осторожности (добавьте --include-caution):",
     plan_kept: "Оставлены, чтобы у телевизора был главный экран (сначала назначьте главным экраном другой лаунчер):",
     plan_nothing: "Отключать нечего: все приложения из профиля уже отключены или не установлены.",
-    plan_preview_only: "На телевизоре ничего не изменено. Эта версия только показывает план; применить его можно будет в следующей.",
     plan_none: "Отключать нечего.",
     err_read_apps: "Не удалось прочитать список приложений телевизора",
+    dry_run_footer: "На телевизоре ничего не изменено (--dry-run).",
+    err_needs_yes: "Эта команда меняет телевизор, поэтому нужно подтверждение: запустите её в терминале или добавьте --yes.",
+    err_backup: "Не удалось сохранить резервную копию, поэтому ничего не изменено",
+    not_applied: "телевизор принял изменение, но не применил его",
+    failed_heading: "Эти изменения не удались:",
+    undo_hint: "Чтобы отменить: bravia-maxx restore",
+    verb_enable: "включить",
+    verb_disable: "отключить",
+    done: "Готово.",
+    perf_about: "Ускорить отклик телевизора: анимации 0,5x (с подтверждением и резервной копией)",
+    perf_long: "Изменить скорость анимаций телевизора (по умолчанию 0,5x), показав изменение и спросив подтверждение. Сначала сохраняется резервная копия; bravia-maxx restore всё отменяет.\n\nС --measure вместо этого измеряет, сколько ресурсов главный экран тратит в простое; ничего не меняется.",
+    animations_help: "Скорость анимаций: 0 (без анимаций), 0.5 или 1 (обычная)",
+    speed_word: "СКОРОСТЬ",
+    measure_help: "Измерить, сколько ресурсов главный экран тратит в простое (ничего не меняет)",
+    measure_no_home: "Не удалось определить, какое приложение служит главным экраном",
+    label_fps: "Кадры в простое",
+    label_cpu: "ЦП",
+    measure_note: "Пока пультом никто не пользуется, главный экран должен рисовать 0 кадров и почти не нагружать ЦП.",
+    restore_about: "Вернуть телевизор в состояние до последнего изменения (с подтверждением)",
+    restore_long: "Вернуть телевизор в состояние из резервной копии: по умолчанию — до последнего debloat или perf. --all возвращает к состоянию до первого изменения bravia-maxx.\n\nСначала сохраняется текущее состояние, так что восстановление тоже можно отменить.",
+    backup_help: "Восстановить этот файл копии вместо последней",
+    all_help: "Отменить все изменения, сделанные bravia-maxx на этом телевизоре",
+    list_help: "Показать резервные копии этого телевизора",
+    no_backups: "Резервных копий этого телевизора пока нет: bravia-maxx ничего на нём не менял.",
+    restore_nothing: "Телевизор уже в состоянии из копии; менять нечего.",
+    measure_nothing_on_screen: "На экране ничего нет (телевизор может быть в режиме ожидания или показывать заставку). Нажмите «Домой», не трогайте пульт и запустите команду снова.",
     error: "Ошибка",
     scan_failed: "Не удалось выполнить поиск в сети",
     detail: "техническая информация",

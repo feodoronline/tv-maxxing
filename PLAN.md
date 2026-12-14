@@ -83,15 +83,19 @@ Los scripts actuales de `tools/bravia/` se mantienen hasta que `bravia-maxx` hag
 bravia-maxx scan                  Lista las BRAVIA de la red (nombre, modelo, IP, ADB abierto o no)
 bravia-maxx doctor [tv]           Modelo, Android y compilación, parche de seguridad, memoria,
                                   almacenamiento, pantalla de inicio, animaciones y número de apps.
-                                  No cambia nada. Desde C2 añade las apps de rastreo activas (necesita
-                                  los perfiles) y desde C3 el consumo en reposo (lo mide `perf`).
+                                  No cambia nada. Desde C2 añade el perfil y las apps de rastreo
+                                  activas. El consumo en reposo se mide con `perf --measure`.
 bravia-maxx apps [tv]             Las apps del perfil con su estado y motivo; --all, todas
 bravia-maxx debloat [tv]          Muestra el plan, pide confirmación y lo aplica
        --dry-run                  Solo muestra el plan
        --only tracking,ads        Limita a algunas categorías
-bravia-maxx perf [tv]             Animaciones a 0,5x y otros ajustes de rendimiento
+bravia-maxx perf [tv]             Animaciones a 0,5x (--animations 0|0.5|1)
+       --measure                  Mide fotogramas, CPU y memoria de la pantalla de inicio en reposo
 bravia-maxx launcher install [tv] Instala Maxx Launcher y lo pone como inicio
-bravia-maxx restore [tv]          Vuelve al estado de la última copia (o a una concreta)
+bravia-maxx restore [tv]          Vuelve al estado de antes del último debloat o perf
+       --all                      Deshace todo lo que hizo bravia-maxx en esa TV
+       --backup <archivo>         Una copia concreta (incluidas las que hace restore)
+       --list                     Lista las copias de esa TV
 ```
 
 Si solo hay una TV en la red, `[tv]` se puede omitir. Si no, se indica por IP o por nombre.
@@ -99,8 +103,15 @@ Si solo hay una TV en la red, `[tv]` se puede omitir. Si no, se indica por IP o 
 ### Reglas de seguridad
 
 - **Nunca desinstala:** solo `pm disable-user`, que se deshace con `pm enable`.
-- **Copia antes de tocar nada:** guarda el estado de cada app y ajuste en
-  `~/.config/bravia-maxx/backups/<tv>/<fecha>.json`. `restore` vuelve a ese estado exacto.
+- **Copia antes de tocar nada:** guarda el estado de cada app y ajuste que se va a cambiar en
+  `~/.config/bravia-maxx/backups/<serie de la TV>/<hora>-<acción>.json`. Si la copia no se puede
+  guardar, no se cambia nada. `restore` vuelve a ese estado exacto y antes guarda el estado
+  actual, así que también se puede deshacer. Las copias se validan al leerlas (nombres de paquete,
+  ajustes de una lista fija, valores en rango), y el nombre de la carpeta solo admite `[A-Za-z0-9-]`.
+- **Comprobación después de cambiar:** se vuelve a leer la TV y se informa de cualquier cambio que
+  la TV aceptó pero no aplicó.
+- **Solo cuatro tipos de cambio** (`changes.rs`): desactivar o activar una app, y poner o quitar
+  uno de los tres ajustes de animación. No hay ningún camino que desinstale.
 - **Confirmación siempre:** enseña la lista completa y espera un "sí" (o `--yes` en scripts).
 - **Modelos sin perfil probado:** solo se aplica `common.toml`, y se avisa.
 - **No desactiva el launcher de Google** si no hay otro launcher instalado.
@@ -254,6 +265,9 @@ Orden de trabajo de v0.1:
 3. **C2:** formato de perfiles, `apps` y `debloat --dry-run`; `doctor` muestra el perfil y las apps
    de rastreo activas. En C2, `debloat` solo enseña el plan (con o sin `--dry-run`).
 4. **C3:** copias de seguridad, `debloat` real, `perf` y `restore`, probados en la KD-65AG8.
+   `perf` solo cambia las animaciones: los demás ajustes de rendimiento de las opciones de
+   desarrollador (límite de procesos en segundo plano...) se pierden al reiniciar o pueden romper
+   apps, así que no se tocan. Al terminar C3 se eliminan los scripts de `tools/bravia/`.
 5. **C4:** CI, `cargo-dist` y primera release. Ojo: los perfiles se incluyen con
    `include_str!("../../profiles/...")`, fuera del crate `cli/`; funciona para los binarios y
    `cargo install --git`, pero para publicar en crates.io habrá que copiarlos dentro del crate.

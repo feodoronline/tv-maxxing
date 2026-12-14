@@ -1,23 +1,109 @@
 //! `bravia-maxx debloat`: shows which apps would be disabled, grouped by category, with the
-//! reason for each. In this version it only shows the plan; applying it (with a backup and
-//! confirmation) comes with `restore` in phase C3.
+//! reason for each; then, after asking, saves a backup and disables them. `--dry-run` only
+//! shows the plan. Apps are never uninstalled; `restore` enables them again.
 
 use std::fmt::Write;
 
 use serde::Serialize;
 
+use anyhow::{Context, Result};
+
+use crate::actions::{Failure, apply_and_verify, outcome};
+use crate::backup::Backup;
+use crate::changes::{Change, Package};
 use crate::discovery::Tv;
 use crate::i18n::Lang;
-use crate::profile::{App, Category, Plan, Selection, SelectionSummary};
+use crate::profile::{self, App, Categories, Category, Plan, Selection, SelectionSummary};
 use crate::report::cell;
+use crate::session::{self, TvArgs};
 
 #[derive(Serialize)]
 pub struct PlanReport<'a> {
     pub tv: &'a Tv,
     pub profile: SelectionSummary<'a>,
     pub plan: &'a Plan<'a>,
-    /// Always true in this version: nothing is changed on the TV.
+    /// True when nothing was changed on the TV.
     pub dry_run: bool,
+    /// The backup saved before changing anything.
+    pub backup: Option<String>,
+    pub failed: Vec<Failure>,
+}
+
+pub fn run(
+    lang: Lang,
+    args: &TvArgs,
+    only: Option<&Categories>,
+    include_caution: bool,
+    dry_run: bool,
+) -> Result<()> {
+    let t = lang.texts();
+    let mut s = session::open(lang, args)?;
+    let apps = s.profiles.apps.clone();
+    let packages = s.packages()?.clone();
+    let plan = profile::plan(
+        &apps,
+        &packages,
+        s.info.home_package.as_deref(),
+        only,
+        include_caution,
+    );
+    let who = session::describe(&s.tv);
+    if !args.json {
+        println!("{}", render(lang, &who, &s.profiles, &plan));
+    }
+    let tv = s.tv.clone();
+    let profile_summary = (
+        s.profiles.model.clone(),
+        s.profiles.tested_on.clone(),
+        !s.profiles.forced_mismatch,
+    );
+    let summary = || SelectionSummary {
+        model: profile_summary.0.as_deref(),
+        tested_on: &profile_summary.1,
+        matches_tv: profile_summary.2,
+    };
+    let mut report = PlanReport {
+        tv: &tv,
+        profile: summary(),
+        plan: &plan,
+        dry_run: true,
+        backup: None,
+        failed: Vec::new(),
+    };
+    if dry_run || plan.is_empty() {
+        if args.json {
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        } else if dry_run {
+            println!("\n{}", t.dry_run_footer);
+        }
+        return Ok(());
+    }
+
+    session::confirm(lang, &lang.confirm_debloat(plan.disable.len()), args.yes)?;
+    let names: Vec<&str> = plan.disable.iter().map(|a| a.package.as_str()).collect();
+    let backup = Backup::capture("debloat", &s.tv, &s.info, &packages, &names, &[]);
+    let saved = backup
+        .save(s.info.serial.as_deref())
+        .context(t.err_backup)?;
+    if !args.json {
+        eprintln!("{}", lang.backup_saved(&saved.display().to_string()));
+    }
+
+    let changes = names
+        .iter()
+        .map(|p| Package::new(p).map(Change::Disable))
+        .collect::<Result<Vec<_>>>()?;
+    let failures = apply_and_verify(&mut s, lang, &changes)?;
+    if args.json {
+        report.dry_run = false;
+        report.backup = Some(saved.display().to_string());
+        report.failed = failures;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        let done = lang.disabled_count(changes.len() - failures.len());
+        println!("\n{}", outcome(lang, &done, &failures));
+    }
+    Ok(())
 }
 
 pub fn render(lang: Lang, who: &str, profiles: &Selection, plan: &Plan) -> String {
@@ -73,12 +159,11 @@ pub fn render(lang: Lang, who: &str, profiles: &Selection, plan: &Plan) -> Strin
             line(&mut out, app);
         }
     }
-    let _ = writeln!(
+    let _ = write!(
         out,
         "\n{}",
         lang.plan_counts(plan.already_disabled, plan.not_installed)
     );
-    let _ = write!(out, "\n{}", t.plan_preview_only);
     out
 }
 
@@ -132,7 +217,7 @@ mod tests {
         assert!(text.contains("--include-caution") && text.contains("com.sony.dtv.youview"));
         assert!(text.contains("com.google.android.tvlauncher"));
         assert!(text.contains("Already disabled: 1"));
-        assert!(text.ends_with(Lang::En.texts().plan_preview_only));
+        assert!(text.ends_with(&Lang::En.plan_counts(plan.already_disabled, plan.not_installed)));
 
         let ru = render(Lang::Ru, "KD-65AG8", &sel, &plan);
         assert!(ru.contains("Слежка") && ru.contains("распознаёт"));

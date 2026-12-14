@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use crate::adb::Shell;
+use crate::changes::{Scale, Setting};
 use crate::discovery::clean;
 
 const CMD_GETPROP: &str = "getprop";
@@ -46,6 +47,45 @@ pub struct DeviceInfo {
     /// The package lists behind the counts; `None` if they could not be read.
     #[serde(skip)]
     pub packages: Option<Packages>,
+    /// `ro.serialno`: only used to keep each TV's backups apart, never shown or printed.
+    #[serde(skip)]
+    pub serial: Option<String>,
+}
+
+impl DeviceInfo {
+    /// An empty report, for tests.
+    #[cfg(test)]
+    pub fn sample() -> DeviceInfo {
+        DeviceInfo {
+            manufacturer: None,
+            product: None,
+            android: None,
+            sdk: None,
+            build: None,
+            security_patch: None,
+            memory_total_kb: None,
+            memory_available_kb: None,
+            storage_total_kb: None,
+            storage_free_kb: None,
+            home_package: None,
+            animation_scales: [None; 3],
+            packages_enabled: None,
+            packages_disabled: None,
+            packages_third_party: None,
+            packages: None,
+            serial: None,
+        }
+    }
+
+    /// Current value of a setting bravia-maxx can change (`None`: not set, Android's default).
+    pub fn setting(&self, setting: Setting) -> Option<Scale> {
+        let index = match setting {
+            Setting::WindowAnimationScale => 0,
+            Setting::TransitionAnimationScale => 1,
+            Setting::AnimatorDurationScale => 2,
+        };
+        self.animation_scales[index].and_then(|v| Scale::new(v).ok())
+    }
 }
 
 /// Installed packages (for the TV's user 0).
@@ -105,6 +145,7 @@ pub fn collect(sh: &dyn Shell) -> Result<DeviceInfo> {
         packages_disabled: packages.as_ref().map(|p| p.disabled.len()),
         packages_third_party: packages.as_ref().map(|p| p.third_party.len()),
         packages,
+        serial: prop("ro.serialno"),
     })
 }
 

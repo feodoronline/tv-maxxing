@@ -160,15 +160,7 @@ fn home(d: &DeviceInfo) -> String {
 
 fn animations(lang: Lang, scales: [Option<f32>; 3]) -> String {
     let t = lang.texts();
-    // `{}` prints 0.5 as "0.5", 1.0 as "1" and 0.0 as "0".
-    let value = |s: Option<f32>| {
-        let text = format!("{}x", s.unwrap_or(1.0));
-        if lang == Lang::En {
-            text
-        } else {
-            text.replace('.', ",")
-        }
-    };
+    let value = |s: Option<f32>| scale_text(lang, Some(s.unwrap_or(1.0)));
     if scales.iter().all(Option::is_none) {
         return format!("1x ({})", t.default_word);
     }
@@ -202,6 +194,21 @@ fn tracking(lang: Lang, active: Option<&[&str]>) -> String {
                 names.push_str(", …");
             }
             lang.active_apps(list.len(), &names)
+        }
+    }
+}
+
+/// "0.5x", "1x (default)" when not set. `{}` prints 0.5 as "0.5", 1.0 as "1", 0.0 as "0".
+pub fn scale_text(lang: Lang, scale: Option<f32>) -> String {
+    match scale {
+        None => format!("1x ({})", lang.texts().default_word),
+        Some(v) => {
+            let text = format!("{v}x");
+            if lang == Lang::En {
+                text
+            } else {
+                text.replace('.', ",")
+            }
         }
     }
 }
@@ -251,6 +258,7 @@ mod tests {
                 disabled: ["com.google.android.feedback".to_string()].into(),
                 third_party: std::collections::BTreeSet::new(),
             }),
+            serial: None,
         };
         let sel = profile::select(d.product.as_deref(), d.android.as_deref(), None).unwrap();
         (tv, d, sel)
