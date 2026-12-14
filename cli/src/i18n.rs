@@ -5,7 +5,7 @@
 
 use std::ffi::OsString;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
     En,
     Es,
@@ -24,11 +24,13 @@ impl Lang {
         }
     }
 
-    /// Picks the language: `--lang`, then `BRAVIA_MAXX_LANG`, then the system locale, then English.
+    /// Picks the language for this run; see [`pick`] for the order.
     pub fn detect(flag: Option<Lang>) -> Lang {
-        flag.or_else(|| env_lang("BRAVIA_MAXX_LANG"))
-            .or_else(system_lang)
-            .unwrap_or(Lang::En)
+        pick(
+            flag,
+            |var| std::env::var(var).ok(),
+            || sys_locale::get_locales().collect(),
+        )
     }
 
     pub fn texts(self) -> &'static Texts {
@@ -43,7 +45,7 @@ impl Lang {
         match self {
             Lang::En => format!("Looking for TVs on the network ({secs} s)..."),
             Lang::Es => format!("Buscando televisores en la red ({secs} s)..."),
-            Lang::Ru => format!("Ищу телевизоры в сети ({secs} с)..."),
+            Lang::Ru => format!("Поиск телевизоров в сети ({secs} с)..."),
         }
     }
 
@@ -64,7 +66,10 @@ impl Lang {
                 "No se ha encontrado ninguna BRAVIA, pero hay otros {n} televisores con \
                  Android en la red.\nUsa --all para verlos."
             ),
-            // "…: {n}" avoids Russian plural forms.
+            (Lang::Ru, 1) => "Телевизоры BRAVIA не найдены, но в сети есть ещё один телевизор \
+                 на Android TV.\nЧтобы показать его, используйте --all."
+                .into(),
+            // "…: {n}" avoids the Russian plural forms for 2-4 and 5+.
             (Lang::Ru, _) => format!(
                 "Телевизоры BRAVIA не найдены, но в сети есть другие телевизоры на Android TV: \
                  {n}.\nЧтобы показать их, используйте --all."
@@ -81,6 +86,10 @@ impl Lang {
             (Lang::Es, _) => {
                 format!("(hay otros {n} televisores con Android ocultos; usa --all para verlos)")
             }
+            (Lang::Ru, 1) => {
+                "(скрыт ещё один телевизор на Android TV; чтобы показать его, используйте --all)"
+                    .into()
+            }
             (Lang::Ru, _) => format!(
                 "(скрыто других телевизоров на Android TV: {n}; чтобы показать, используйте --all)"
             ),
@@ -88,22 +97,48 @@ impl Lang {
     }
 }
 
-fn env_lang(var: &str) -> Option<Lang> {
-    std::env::var(var).ok().as_deref().and_then(Lang::from_tag)
+/// `--lang` value parser: the same tags as everywhere else (`es`, `ES`, `es-MX`...).
+pub fn parse_lang(value: &str) -> Result<Lang, String> {
+    Lang::from_tag(value).ok_or_else(|| "en, es, ru".to_string())
 }
 
-/// POSIX order (`LC_ALL`, `LC_MESSAGES`, `LANG`): the first one set decides. A language we
-/// don't have falls back to English; a neutral locale (`C`, `POSIX`) asks the OS instead
-/// (on macOS and Windows the terminal often sets nothing useful).
-fn system_lang() -> Option<Lang> {
-    let posix = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .filter_map(|v| std::env::var(v).ok())
-        .find(|v| !v.is_empty());
-    match posix.as_deref() {
-        Some(tag) if !is_neutral(tag) => Some(Lang::from_tag(tag).unwrap_or(Lang::En)),
-        _ => sys_locale::get_locale().as_deref().and_then(Lang::from_tag),
+/// Language order:
+/// 1. `--lang`;
+/// 2. `BRAVIA_MAXX_LANG` (a value that is not en/es/ru is ignored);
+/// 3. `LC_ALL` or `LC_MESSAGES` set to `C`/`POSIX` gives English (the usual way to ask for
+///    untranslated output);
+/// 4. the first supported entry of GNU `LANGUAGE`, then of the first of `LC_ALL`, `LC_MESSAGES`,
+///    `LANG` that is set, then of the OS preferred languages. A neutral `LANG` (VS Code sets
+///    `LANG=C.UTF-8`) or one we don't have (`ca_ES`) moves on to the OS list, which on macOS
+///    and Windows is the user's real choice;
+/// 5. English.
+fn pick(
+    flag: Option<Lang>,
+    env: impl Fn(&str) -> Option<String>,
+    os_locales: impl Fn() -> Vec<String>,
+) -> Lang {
+    let set = |var: &str| env(var).filter(|v| !v.is_empty());
+    if let Some(lang) = flag.or_else(|| set("BRAVIA_MAXX_LANG").as_deref().and_then(Lang::from_tag))
+    {
+        return lang;
     }
+    let posix = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .find_map(|var| set(var).map(|tag| (var, tag)));
+    if let Some((var, tag)) = &posix
+        && *var != "LANG"
+        && is_neutral(tag)
+    {
+        return Lang::En;
+    }
+    let language = set("LANGUAGE").unwrap_or_default();
+    language
+        .split(':')
+        .map(str::to_owned)
+        .chain(posix.map(|(_, tag)| tag))
+        .chain(std::iter::once(()).flat_map(|()| os_locales()))
+        .find_map(|tag| Lang::from_tag(&tag))
+        .unwrap_or(Lang::En)
 }
 
 /// `C`, `C.UTF-8` and `POSIX` name no language (VS Code's terminal sets `LANG=C.UTF-8`).
@@ -150,6 +185,7 @@ pub struct Texts {
     // Output
     pub error: &'static str,
     pub scan_failed: &'static str,
+    pub detail: &'static str,
     pub none_android: &'static str,
     pub none_bravia: &'static str,
     pub col_name: &'static str,
@@ -179,16 +215,17 @@ const EN: Texts = Texts {
     scan_json: "Print the result as JSON (the same in every language)",
     error: "Error",
     scan_failed: "Could not search the network",
+    detail: "technical detail",
     none_android: "No Android TV found. Check that the TV is on and on the same network.",
     none_bravia: "No BRAVIA found. Check that the TV is on and on the same network.",
     col_name: "NAME",
     col_model: "MODEL",
     adb_open: "open",
     adb_closed: "closed",
-    hint_closed: "ADB \"closed\": on the TV, open Settings > Device Preferences > About, press Build\n\
-        7 times, then enable Developer options > USB debugging.",
-    hint_open: "ADB \"open\": the first time this computer connects, the TV asks to allow USB\n\
-        debugging. Accept it with the remote (tick \"Always allow\").",
+    hint_closed: "ADB \"closed\": on the TV, open Settings > Device Preferences > About and press Build\n\
+        7 times. Then go back to Device Preferences and turn on Developer options > USB debugging.",
+    hint_open: "ADB \"open\": the first time this computer connects, the TV asks to allow USB debugging.\n\
+        Accept it with the remote and tick \"Always allow from this computer\".",
 };
 
 const ES: Texts = Texts {
@@ -203,13 +240,15 @@ const ES: Texts = Texts {
     lang: "Idioma de los mensajes: en, es o ru (por defecto, el del sistema)",
     scan_about: "Busca los televisores de tu red local",
     scan_long: "Busca los televisores de tu red local.\n\n\
-        Termina con código 0 encuentre o no alguna TV; con --json, si no hay ninguna, imprime [].",
+        Termina con código 0 tanto si encuentra alguna TV como si no; con --json, si no hay \
+        ninguna, imprime [].",
     scan_wait: "Segundos de búsqueda, de 1 a 60 (por defecto, 4)",
     seconds_word: "SEGUNDOS",
     scan_all: "Muestra también los televisores con Android que no son Sony BRAVIA",
     scan_json: "Imprime el resultado en JSON (igual en todos los idiomas)",
     error: "Error",
     scan_failed: "No se ha podido buscar en la red",
+    detail: "detalle técnico",
     none_android: "No se ha encontrado ningún televisor con Android. Comprueba que esté encendido \
         y en la misma red.",
     none_bravia: "No se ha encontrado ninguna BRAVIA. Comprueba que la TV esté encendida y en la \
@@ -218,11 +257,11 @@ const ES: Texts = Texts {
     col_model: "MODELO",
     adb_open: "abierto",
     adb_closed: "cerrado",
-    hint_closed: "ADB \"cerrado\": en la TV, abre Ajustes > Preferencias del dispositivo > \
-        Información,\npulsa 7 veces en Compilación y activa Opciones para desarrolladores > \
-        Depuración USB.",
-    hint_open: "ADB \"abierto\": la primera vez que este ordenador se conecte, la TV pedirá \
-        permiso\npara la depuración USB. Acéptalo con el mando (marca \"Permitir siempre\").",
+    hint_closed: "ADB \"cerrado\": en la TV, abre Ajustes > Preferencias del dispositivo > Información\n\
+        (o Acerca de) y pulsa 7 veces en Compilación. Después vuelve a Preferencias del dispositivo\n\
+        y activa Opciones para desarrolladores > Depuración USB.",
+    hint_open: "ADB \"abierto\": la primera vez que este ordenador se conecte, la TV pedirá permiso para\n\
+        la depuración USB. Acéptalo con el mando y marca \"Permitir siempre desde este ordenador\".",
 };
 
 const RU: Texts = Texts {
@@ -241,9 +280,10 @@ const RU: Texts = Texts {
     scan_wait: "Сколько секунд искать, от 1 до 60 (по умолчанию 4)",
     seconds_word: "СЕКУНДЫ",
     scan_all: "Показать и другие телевизоры на Android TV, не только Sony BRAVIA",
-    scan_json: "Вывести результат в JSON (одинаковый для всех языков)",
+    scan_json: "Вывести результат в формате JSON (одинаков для всех языков)",
     error: "Ошибка",
     scan_failed: "Не удалось выполнить поиск в сети",
+    detail: "техническая информация",
     none_android: "Телевизоры на Android TV не найдены. Проверьте, что телевизор включён и \
         подключён к той же сети.",
     none_bravia: "Телевизоры BRAVIA не найдены. Проверьте, что телевизор включён и подключён \
@@ -252,11 +292,11 @@ const RU: Texts = Texts {
     col_model: "МОДЕЛЬ",
     adb_open: "открыт",
     adb_closed: "закрыт",
-    hint_closed: "ADB «закрыт»: на телевизоре откройте Настройки > Настройки устройства > \
-        Об устройстве,\nнажмите 7 раз на «Сборка», затем включите «Для разработчиков» > \
-        «Отладка по USB».",
-    hint_open: "ADB «открыт»: при первом подключении этого компьютера телевизор спросит, \
-        разрешить ли\nотладку по USB. Подтвердите пультом (отметьте «Всегда разрешать»).",
+    hint_closed: "ADB «закрыт»: на телевизоре откройте «Настройки» > «Настройки устройства» > \
+        «Об устройстве»\nи нажмите 7 раз на пункт «Сборка». Затем вернитесь в «Настройки устройства» \
+        и включите\n«Для разработчиков» > «Отладка по USB».",
+    hint_open: "ADB «открыт»: при первом подключении этого компьютера телевизор спросит, разрешить ли\n\
+        отладку по USB. Подтвердите пультом и отметьте «Всегда разрешать отладку с этого компьютера».",
 };
 
 #[cfg(test)]
@@ -294,9 +334,62 @@ mod tests {
         assert_eq!(lang_from_args(&args(&["bm", "--", "--lang", "ru"])), None);
     }
 
+    /// Runs `pick` with a fake environment and OS language list.
+    fn pick_with(flag: Option<Lang>, vars: &[(&str, &str)], os: &[&str]) -> Lang {
+        let env = |name: &str| {
+            vars.iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| (*v).to_string())
+        };
+        pick(flag, env, || os.iter().map(|s| (*s).to_string()).collect())
+    }
+
     #[test]
-    fn flag_wins_over_everything() {
-        assert_eq!(Lang::detect(Some(Lang::Ru)), Lang::Ru);
+    fn language_order() {
+        use Lang::{En, Es, Ru};
+        // Flag beats the variable, the variable beats the locale.
+        assert_eq!(pick_with(Some(Ru), &[("BRAVIA_MAXX_LANG", "es")], &[]), Ru);
+        assert_eq!(
+            pick_with(None, &[("BRAVIA_MAXX_LANG", "ES"), ("LANG", "ru_RU")], &[]),
+            Es
+        );
+        // An invalid BRAVIA_MAXX_LANG is ignored.
+        assert_eq!(
+            pick_with(None, &[("BRAVIA_MAXX_LANG", "xx"), ("LANG", "ru_RU")], &[]),
+            Ru
+        );
+        // POSIX order: LC_ALL > LC_MESSAGES > LANG, empty values skipped.
+        let vars = [
+            ("LC_ALL", ""),
+            ("LC_MESSAGES", "es_ES.UTF-8"),
+            ("LANG", "ru_RU.UTF-8"),
+        ];
+        assert_eq!(pick_with(None, &vars, &[]), Es);
+        assert_eq!(
+            pick_with(None, &[("LC_ALL", "ru_RU"), ("LANG", "es_ES")], &[]),
+            Ru
+        );
+        // LC_ALL=C asks for untranslated output, even on a Spanish system.
+        assert_eq!(pick_with(None, &[("LC_ALL", "C")], &["es-ES"]), En);
+        assert_eq!(pick_with(None, &[("LC_MESSAGES", "POSIX")], &["ru-RU"]), En);
+        // A neutral LANG (VS Code) asks the OS.
+        assert_eq!(
+            pick_with(None, &[("LANG", "C.UTF-8")], &["es-ES", "en-GB"]),
+            Es
+        );
+        // An unsupported language moves on to the next supported OS language.
+        assert_eq!(
+            pick_with(None, &[("LANG", "ca_ES.UTF-8")], &["ca-ES", "es-ES"]),
+            Es
+        );
+        // GNU LANGUAGE list: first supported entry.
+        assert_eq!(
+            pick_with(None, &[("LANGUAGE", "de:ru:en"), ("LANG", "en_US")], &[]),
+            Ru
+        );
+        // Nothing usable: English.
+        assert_eq!(pick_with(None, &[("LANG", "de_DE")], &["de-DE"]), En);
+        assert_eq!(pick_with(None, &[], &[]), En);
     }
 
     #[test]
@@ -314,6 +407,8 @@ mod tests {
         assert!(Lang::En.hidden(3).contains("3 other Android TVs"));
         assert!(Lang::Es.hidden(1).contains("otro televisor"));
         assert!(Lang::Es.hidden(2).contains("otros 2 televisores"));
+        assert!(Lang::Ru.hidden(1).contains("ещё один телевизор"));
+        assert!(Lang::Ru.only_others_found(1).contains("ещё один телевизор"));
         for lang in ALL {
             assert!(lang.only_others_found(2).contains("--all"));
             assert!(lang.hidden(2).contains("--all"));

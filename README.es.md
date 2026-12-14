@@ -9,9 +9,9 @@ rápido y con buen aspecto (en desarrollo, ver [PLAN.md](PLAN.md)):
   reversible rastreo, anuncios y apps inútiles, y lo deshace todo si hace falta. En inglés,
   español y ruso.
 - **Maxx Launcher**: pantalla de inicio ligera con estética tipo Apple TV.
-- **Skill para asistentes de IA**: instrucciones para que una IA te guíe en el proceso.
+- **Skill para asistentes de IA** (prevista para la v0.3): instrucciones para que una IA te guíe en el proceso.
 
-Mientras tanto, los scripts de `tools/bravia/` hacen la limpieza básica.
+Hasta que `bravia-maxx` esté terminado, los scripts de `tools/bravia/` hacen la limpieza básica.
 
 > TV_MAXXING no tiene relación con Sony. "BRAVIA" se usa solo para indicar con qué televisores funciona.
 
@@ -19,14 +19,15 @@ Mientras tanto, los scripts de `tools/bravia/` hacen la limpieza básica.
 
 - `bravia-maxx` es un programa normal: **no necesita ninguna IA**.
 - Su salida `--json` es igual en todos los idiomas, así que cualquier asistente o script puede leerla.
-- La skill (`skill/bravia-maxx/SKILL.md`) es Markdown en el formato abierto `SKILL.md`: la pueden
-  seguir Claude, Codex, Gemini, Cursor o cualquier otro asistente, o puedes pegarla en un chat.
+- La skill, prevista para la v0.3, será Markdown en el formato abierto `SKILL.md`: podrán seguirla
+  Claude, Codex, Gemini, Cursor o cualquier otro asistente, o podrás pegarla en un chat.
 - Para trabajar en este repositorio con un agente de programación, sus reglas están en [AGENTS.md](AGENTS.md).
 
 ## Limpiar una BRAVIA
 
-1. En la TV: Ajustes → Preferencias del dispositivo → Información → pulsa 7 veces en *Compilación*.
-2. Opciones para desarrolladores → activa *Depuración USB*.
+1. En la TV: Ajustes → Preferencias del dispositivo → Información (o Acerca de) → pulsa 7 veces
+   en *Compilación*.
+2. Vuelve a Preferencias del dispositivo → Opciones para desarrolladores → activa *Depuración USB*.
 3. En el ordenador, con `adb` instalado:
 
 ```bash

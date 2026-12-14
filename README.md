@@ -8,7 +8,7 @@ Open-source tools to make a Sony BRAVIA Android TV clean, fast and good-looking
 - **`bravia-maxx`**: a command-line tool that finds the TV, reversibly disables tracking, ads and
   useless apps, and undoes everything if needed. In English, Spanish and Russian.
 - **Maxx Launcher**: a lightweight home screen with an Apple TV-like look.
-- **Agent skill**: instructions so an AI assistant can guide you through the process.
+- **Agent skill** (planned for v0.3): instructions so an AI assistant can guide you through the process.
 
 Until `bravia-maxx` is finished, the scripts in `tools/bravia/` do the basic cleanup.
 
@@ -18,14 +18,14 @@ Until `bravia-maxx` is finished, the scripts in `tools/bravia/` do the basic cle
 
 - `bravia-maxx` is a normal program: **it needs no AI at all**.
 - Its `--json` output is the same in every language, so any assistant or script can read it.
-- The skill (`skill/bravia-maxx/SKILL.md`) is plain Markdown in the open `SKILL.md` format:
-  Claude, Codex, Gemini, Cursor or any other assistant can follow it, or you can paste it into a chat.
+- The skill, planned for v0.3, will be plain Markdown in the open `SKILL.md` format: Claude,
+  Codex, Gemini, Cursor or any other assistant will be able to follow it, or you can paste it into a chat.
 - To work on this repository with an AI coding agent, its rules are in [AGENTS.md](AGENTS.md).
 
 ## Clean up a BRAVIA
 
 1. On the TV: Settings → Device Preferences → About → press *Build* 7 times.
-2. Developer options → turn on *USB debugging*.
+2. Go back to Device Preferences → Developer options → turn on *USB debugging*.
 3. On the computer, with `adb` installed:
 
 ```bash

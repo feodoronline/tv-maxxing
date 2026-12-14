@@ -14,7 +14,8 @@ Principios comunes a las tres piezas:
 - **Tres idiomas:** inglés, español y ruso (ver [Idiomas](#idiomas)).
 - **Sin depender de ninguna IA:** `bravia-maxx` y el launcher funcionan solos. La skill es Markdown
   que entiende cualquier asistente, y las reglas para agentes de programación están en `AGENTS.md`,
-  el archivo estándar que leen la mayoría de ellos (`CLAUDE.md` solo lo importa).
+  que leen Codex, Cursor y Copilot (`CLAUDE.md` lo importa; a Gemini CLI o Aider hay que indicárselo).
+  El revisor de fases está en `docs/phase-review.md`, usable con cualquier IA.
 
 TV de referencia para las pruebas: Sony BRAVIA KD-65AG8 (Android TV 9, API 28, 2 GB de RAM).
 
@@ -59,6 +60,7 @@ TV_MAXXING/
 ├── skill/
 │   └── bravia-maxx/SKILL.md   Skill para cualquier agente de IA
 ├── docs/
+│   ├── phase-review.md        Instrucciones del revisor de cada fase (cualquier IA)
 │   ├── profiles.md            Cómo crear o corregir un perfil para tu modelo
 │   ├── design.md              Especificación visual del launcher
 │   ├── performance.md         Mediciones antes/después en TVs reales
@@ -178,12 +180,15 @@ Inglés, español y ruso en todo lo que ve el usuario:
 
 - **`bravia-maxx`:** mensajes y ayuda en `cli/src/i18n.rs`; si falta una traducción, no compila.
   El idioma se elige con `--lang en|es|ru`, la variable `BRAVIA_MAXX_LANG` o el idioma del
-  sistema, y si no es ninguno de los tres, inglés. La salida `--json` no se traduce. Los errores
-  de opciones mal escritas (los genera la librería clap) salen en inglés.
+  sistema (si el primero no está disponible, el siguiente de la lista del sistema), y si no es
+  ninguno de los tres, inglés. `LC_ALL=C` fuerza el inglés. La salida `--json` no se traduce.
+  Los errores de opciones mal escritas (los genera la librería clap) salen en inglés, y las causas
+  técnicas de un error (del sistema o de librerías) se muestran como "detalle técnico" bajo un
+  mensaje traducido.
 - **Launcher:** recursos de Android en `values/`, `values-es/` y `values-ru/`; sigue el idioma de la TV.
 - **README:** `README.md` (inglés), `README.es.md`, `README.ru.md`.
 - **Skill:** el asistente responde en el idioma del usuario; la skill no necesita traducirse.
-- `PLAN.md` y los commits siguen en español.
+- `PLAN.md` y los commits siguen en español; `docs/` en inglés.
 
 ## Skill para agentes de IA
 

@@ -17,12 +17,13 @@ use i18n::Lang;
     version,
     disable_help_flag = true,
     disable_version_flag = true,
-    disable_help_subcommand = true
+    disable_help_subcommand = true,
+    arg_required_else_help = true
 )]
 struct Cli {
     #[command(subcommand)]
     command: Command,
-    #[arg(long, global = true, value_enum, hide_possible_values = true)]
+    #[arg(long, global = true, value_name = "en|es|ru", value_parser = i18n::parse_lang)]
     lang: Option<Lang>,
     #[arg(short, long, global = true, action = ArgAction::Help)]
     help: Option<bool>,
@@ -61,7 +62,7 @@ fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
         ))
         .mut_arg("lang", |a| a.help(t.lang).display_order(100))
         .mut_arg("help", |a| a.help(t.help).display_order(101))
-        .mut_arg("version", |a| a.help(t.version))
+        .mut_arg("version", |a| a.help(t.version).display_order(102))
         .mut_subcommand("scan", |s| {
             s.about(t.scan_about)
                 .long_about(t.scan_long)
@@ -90,7 +91,14 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{}: {e:#}", lang.texts().error);
+            // The top message is translated; the causes below it come from the OS or
+            // libraries, so they are shown as a technical detail.
+            let t = lang.texts();
+            eprintln!("{}: {e}", t.error);
+            let causes: Vec<String> = e.chain().skip(1).map(ToString::to_string).collect();
+            if !causes.is_empty() {
+                eprintln!("  ({}: {})", t.detail, causes.join(": "));
+            }
             ExitCode::FAILURE
         }
     }
@@ -202,10 +210,26 @@ mod tests {
     }
 
     #[test]
-    fn lang_flag_parses() {
-        let m = localize(Cli::command(), Lang::En)
-            .try_get_matches_from(["bravia-maxx", "scan", "--lang", "es"])
-            .unwrap();
-        assert_eq!(Cli::from_arg_matches(&m).unwrap().lang, Some(Lang::Es));
+    fn lang_flag_accepts_the_same_tags_as_the_environment() {
+        for (value, lang) in [
+            ("es", Lang::Es),
+            ("ES", Lang::Es),
+            ("es-MX", Lang::Es),
+            ("ru", Lang::Ru),
+        ] {
+            let m = localize(Cli::command(), Lang::En)
+                .try_get_matches_from(["bravia-maxx", "scan", "--lang", value])
+                .unwrap();
+            assert_eq!(
+                Cli::from_arg_matches(&m).unwrap().lang,
+                Some(lang),
+                "{value}"
+            );
+        }
+        assert!(
+            localize(Cli::command(), Lang::En)
+                .try_get_matches_from(["bravia-maxx", "scan", "--lang", "de"])
+                .is_err()
+        );
     }
 }
