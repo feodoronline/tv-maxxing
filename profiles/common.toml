@@ -1,0 +1,88 @@
+# Apps that are safe to disable on every Sony BRAVIA with Android TV.
+#
+# Used for every TV. A model profile in models/ adds the apps of one family of models.
+# Apps that are not installed on a TV are skipped. Nothing is ever uninstalled: disabled apps
+# can be enabled again with `bravia-maxx restore`.
+#
+# Format (see docs/profiles.md):
+#   package   Android package name
+#   category  tracking | ads | bloat | launcher
+#   risk      safe (default) | caution (only with --include-caution)
+#   reason    why, in English (required), Spanish and Russian (optional)
+
+[[app]]
+package = "tv.samba.ssm"
+category = "tracking"
+reason.en = "Samba TV: recognises what is on screen (ACR) to target advertising."
+reason.es = "Samba TV: reconoce lo que se ve en pantalla (ACR) para dirigir publicidad."
+reason.ru = "Samba TV: распознаёт изображение на экране (ACR) для таргетированной рекламы."
+
+[[app]]
+package = "com.google.android.feedback"
+category = "tracking"
+reason.en = "Google Feedback: sends reports and diagnostics to Google."
+reason.es = "Google Feedback: envía informes y diagnósticos a Google."
+reason.ru = "Google Feedback: отправляет отчёты и диагностику в Google."
+
+[[app]]
+package = "com.google.android.tv.bugreportsender"
+category = "tracking"
+reason.en = "Sends bug reports to Google."
+reason.es = "Envía informes de errores a Google."
+reason.ru = "Отправляет отчёты об ошибках в Google."
+
+[[app]]
+package = "com.google.android.tvrecommendations"
+category = "ads"
+reason.en = "Fills the Google home screen with sponsored recommendations."
+reason.es = "Llena la pantalla de inicio de Google de recomendaciones patrocinadas."
+reason.ru = "Заполняет главный экран Google спонсорскими рекомендациями."
+
+[[app]]
+package = "com.sony.dtv.promos"
+category = "ads"
+reason.en = "Sony promotions and adverts."
+reason.es = "Promociones y anuncios de Sony."
+reason.ru = "Акции и реклама Sony."
+
+[[app]]
+package = "com.sony.dtv.demomode"
+category = "bloat"
+reason.en = "Shop demo mode."
+reason.es = "Modo de demostración para tiendas."
+reason.ru = "Демо-режим для магазинов."
+
+[[app]]
+package = "com.sony.dtv.demosupport"
+category = "bloat"
+reason.en = "Support files for the shop demo mode."
+reason.es = "Archivos del modo de demostración para tiendas."
+reason.ru = "Файлы демо-режима для магазинов."
+
+[[app]]
+package = "com.google.android.videos"
+category = "bloat"
+reason.en = "Google Play Movies: discontinued by Google."
+reason.es = "Google Play Películas: Google la ha retirado."
+reason.ru = "Google Play Фильмы: приложение закрыто Google."
+
+[[app]]
+package = "com.google.android.music"
+category = "bloat"
+reason.en = "Google Play Music: the service closed in 2020."
+reason.es = "Google Play Música: el servicio cerró en 2020."
+reason.ru = "Google Play Музыка: сервис закрыт в 2020 году."
+
+[[app]]
+package = "com.google.android.play.games"
+category = "bloat"
+reason.en = "Google Play Games: hardly used on a TV; it can be enabled again at any time."
+reason.es = "Google Play Juegos: apenas se usa en la TV; se puede volver a activar cuando quieras."
+reason.ru = "Google Play Игры: на телевизоре почти не нужны; их можно снова включить в любой момент."
+
+[[app]]
+package = "com.google.android.tvlauncher"
+category = "launcher"
+reason.en = "Google's home screen (Android TV Home). Only disabled when another home screen is in use."
+reason.es = "Pantalla de inicio de Google (Android TV Home). Solo se desactiva si se usa otra pantalla de inicio."
+reason.ru = "Главный экран Google (Android TV Home). Отключается, только если используется другой главный экран."

@@ -5,6 +5,8 @@
 
 use std::ffi::OsString;
 
+use crate::profile::{Category, Selection};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
     En,
@@ -118,6 +120,107 @@ impl Lang {
         match self {
             Lang::En => text,
             Lang::Es | Lang::Ru => text.replace('.', ","),
+        }
+    }
+
+    pub fn category(self, c: Category) -> &'static str {
+        use Category::{Ads, Bloat, Launcher, Tracking};
+        match (self, c) {
+            (Lang::En, Tracking) => "tracking",
+            (Lang::En, Ads) => "ads",
+            (Lang::En, Bloat) => "bloat",
+            (Lang::Es, Tracking) => "rastreo",
+            (Lang::Es, Ads) => "anuncios",
+            (Lang::Es, Bloat) => "innecesaria",
+            (Lang::Ru, Tracking) => "слежка",
+            (Lang::Ru, Ads) => "реклама",
+            (Lang::Ru, Bloat) => "ненужное",
+            (Lang::En | Lang::Es, Launcher) => "launcher",
+            (Lang::Ru, Launcher) => "лаунчер",
+        }
+    }
+
+    /// "atv3-4k (tested on KD-65AG8)", or "common only" when the model has no profile.
+    pub fn profile_desc(self, s: &Selection) -> String {
+        let tested = s.tested_on.join(", ");
+        match (&s.model, tested.is_empty()) {
+            (Some(id), false) => match self {
+                Lang::En => format!("{id} (tested on {tested})"),
+                Lang::Es => format!("{id} (probado en {tested})"),
+                Lang::Ru => format!("{id} (проверен на {tested})"),
+            },
+            (Some(id), true) => id.clone(),
+            (None, _) => match self {
+                Lang::En => "common only".into(),
+                Lang::Es => "solo el común".into(),
+                Lang::Ru => "только общий".into(),
+            },
+        }
+    }
+
+    pub fn profile_mismatch(self, product: &str) -> String {
+        match self {
+            Lang::En => format!(
+                "Note: the profile file does not list this TV's product ({product}); it is used because you asked for it."
+            ),
+            Lang::Es => format!(
+                "Aviso: el archivo de perfil no incluye el producto de esta TV ({product}); se usa porque lo has pedido."
+            ),
+            Lang::Ru => format!(
+                "Внимание: в файле профиля нет продукта этого телевизора ({product}); он используется, потому что вы его указали."
+            ),
+        }
+    }
+
+    pub fn active_apps(self, n: usize, names: &str) -> String {
+        match self {
+            Lang::En => format!("{n} active: {names}"),
+            Lang::Es => format!("{n} activas: {names}"),
+            Lang::Ru => format!("активно: {n} ({names})"),
+        }
+    }
+
+    pub fn plan_title(self, who: &str, profile: &str) -> String {
+        match self {
+            Lang::En => format!("Plan for {who} · profile: {profile}"),
+            Lang::Es => format!("Plan para {who} · perfil: {profile}"),
+            Lang::Ru => format!("План для {who} · профиль: {profile}"),
+        }
+    }
+
+    pub fn plan_counts(self, already: usize, missing: usize) -> String {
+        match self {
+            Lang::En => {
+                format!("Already disabled: {already} · Not installed on this TV: {missing}")
+            }
+            Lang::Es => format!("Ya desactivadas: {already} · No instaladas en esta TV: {missing}"),
+            Lang::Ru => {
+                format!("Уже отключено: {already} · Не установлено на этом телевизоре: {missing}")
+            }
+        }
+    }
+
+    pub fn not_installed_count(self, n: usize) -> String {
+        match (self, n) {
+            (Lang::En, 1) => "(1 app of the profile is not installed on this TV)".into(),
+            (Lang::En, _) => format!("({n} apps of the profile are not installed on this TV)"),
+            (Lang::Es, 1) => "(1 app del perfil no está instalada en esta TV)".into(),
+            (Lang::Es, _) => format!("({n} apps del perfil no están instaladas en esta TV)"),
+            (Lang::Ru, _) => {
+                format!("(не установлено на этом телевизоре приложений из профиля: {n})")
+            }
+        }
+    }
+
+    pub fn others_hidden(self, n: usize) -> String {
+        match (self, n) {
+            (Lang::En, 1) => "(1 other app is not in the profile; --all lists it)".into(),
+            (Lang::En, _) => format!("({n} other apps are not in the profile; --all lists them)"),
+            (Lang::Es, 1) => "(hay 1 app más que no está en el perfil; --all la muestra)".into(),
+            (Lang::Es, _) => {
+                format!("(hay {n} apps más que no están en el perfil; --all las muestra)")
+            }
+            (Lang::Ru, _) => format!("(других приложений вне профиля: {n}; --all покажет их)"),
         }
     }
 
@@ -295,6 +398,37 @@ pub struct Texts {
     pub err_no_answer: &'static str,
     pub err_bad_ip: &'static str,
     pub cancelled: &'static str,
+    pub apps_about: &'static str,
+    pub apps_long: &'static str,
+    pub apps_all: &'static str,
+    pub debloat_about: &'static str,
+    pub debloat_long: &'static str,
+    pub dry_run: &'static str,
+    pub only: &'static str,
+    pub categories_word: &'static str,
+    pub include_caution: &'static str,
+    pub profile_help: &'static str,
+    pub file_word: &'static str,
+    pub err_bad_profile: &'static str,
+    pub label_profile: &'static str,
+    pub label_tracking: &'static str,
+    pub none_active: &'static str,
+    pub state_enabled: &'static str,
+    pub state_disabled: &'static str,
+    pub risk_safe: &'static str,
+    pub risk_caution: &'static str,
+    pub col_package: &'static str,
+    pub col_state: &'static str,
+    pub col_category: &'static str,
+    pub col_risk: &'static str,
+    pub other_apps: &'static str,
+    pub yours: &'static str,
+    pub no_model_profile: &'static str,
+    pub plan_disable: &'static str,
+    pub plan_caution: &'static str,
+    pub plan_kept: &'static str,
+    pub plan_nothing: &'static str,
+    pub plan_preview_only: &'static str,
     // Output
     pub error: &'static str,
     pub scan_failed: &'static str,
@@ -359,6 +493,37 @@ const EN: Texts = Texts {
     err_no_answer: "The TV accepts connections on the ADB port but does not answer. Restart the TV and try again.",
     err_bad_ip: "Use the local IPv4 address of the TV (like 192.168.1.30). bravia-maxx only connects to\ndevices on your local network.",
     cancelled: "Cancelled. Nothing was done.",
+    apps_about: "List the TV's apps and what the profile says about them (changes nothing)",
+    apps_long: "List the TV's apps: those in the profile first, with their state, category, risk and reason.\n\nIt only reads; nothing is changed on the TV.",
+    apps_all: "Also list the apps that are not in the profile (--json always includes them)",
+    debloat_about: "Show which apps would be disabled and why (this version changes nothing)",
+    debloat_long: "Show the plan to disable tracking, ads and useless apps, grouped by category, with the reason for each.\n\nThis version only shows the plan; nothing is changed on the TV. Apps are never uninstalled.",
+    dry_run: "Only show the plan (in this version it always does)",
+    only: "Only these categories, separated by commas: tracking, ads, bloat, launcher",
+    categories_word: "CATEGORIES",
+    include_caution: "Also include apps marked \"caution\"",
+    profile_help: "Use this model profile (a TOML file) instead of the built-in one",
+    file_word: "FILE",
+    err_bad_profile: "Could not read the profile file",
+    label_profile: "Profile",
+    label_tracking: "Tracking/ads",
+    none_active: "none active",
+    state_enabled: "enabled",
+    state_disabled: "disabled",
+    risk_safe: "safe",
+    risk_caution: "caution",
+    col_package: "PACKAGE",
+    col_state: "STATE",
+    col_category: "CATEGORY",
+    col_risk: "RISK",
+    other_apps: "Other apps (not in the profile):",
+    yours: "installed by you",
+    no_model_profile: "This model has no tested profile yet: only the apps that are safe on every BRAVIA are used.",
+    plan_disable: "To disable",
+    plan_caution: "Not included because they need care (add --include-caution):",
+    plan_kept: "Kept so the TV keeps a home screen (set another launcher as home first):",
+    plan_nothing: "Nothing to disable: every app of the profile is already disabled or not installed.",
+    plan_preview_only: "Nothing was changed on the TV. This version only shows the plan; applying it comes in the next one.",
     error: "Error",
     scan_failed: "Could not search the network",
     detail: "technical detail",
@@ -425,6 +590,37 @@ const ES: Texts = Texts {
     err_no_answer: "La TV acepta conexiones en el puerto de ADB pero no responde. Reinicia la TV y vuelve a intentarlo.",
     err_bad_ip: "Usa la dirección IPv4 local de la TV (como 192.168.1.30). bravia-maxx solo se conecta a\naparatos de tu red local.",
     cancelled: "Cancelado. No se ha hecho nada.",
+    apps_about: "Lista las apps de la TV y lo que dice el perfil de ellas (no cambia nada)",
+    apps_long: "Lista las apps de la TV: primero las del perfil, con su estado, categoría, riesgo y motivo.\n\nSolo lee; no cambia nada en la TV.",
+    apps_all: "Lista también las apps que no están en el perfil (--json las incluye siempre)",
+    debloat_about: "Muestra qué apps se desactivarían y por qué (esta versión no cambia nada)",
+    debloat_long: "Muestra el plan para desactivar rastreo, anuncios y apps inútiles, agrupado por categoría y con el motivo de cada una.\n\nEsta versión solo muestra el plan; no cambia nada en la TV. Nunca se desinstala ninguna app.",
+    dry_run: "Solo muestra el plan (en esta versión, siempre)",
+    only: "Solo estas categorías, separadas por comas: tracking, ads, bloat, launcher",
+    categories_word: "CATEGORÍAS",
+    include_caution: "Incluye también las apps marcadas con \"precaución\"",
+    profile_help: "Usa este perfil de modelo (un archivo TOML) en vez del integrado",
+    file_word: "ARCHIVO",
+    err_bad_profile: "No se ha podido leer el archivo de perfil",
+    label_profile: "Perfil",
+    label_tracking: "Rastreo/anuncios",
+    none_active: "ninguna activa",
+    state_enabled: "activada",
+    state_disabled: "desactivada",
+    risk_safe: "segura",
+    risk_caution: "precaución",
+    col_package: "PAQUETE",
+    col_state: "ESTADO",
+    col_category: "CATEGORÍA",
+    col_risk: "RIESGO",
+    other_apps: "Otras apps (no están en el perfil):",
+    yours: "instalada por ti",
+    no_model_profile: "Este modelo aún no tiene un perfil probado: solo se usan las apps seguras en todas las BRAVIA.",
+    plan_disable: "Para desactivar",
+    plan_caution: "No incluidas porque requieren precaución (añade --include-caution):",
+    plan_kept: "Se mantienen para que la TV conserve una pantalla de inicio (pon antes otro launcher como inicio):",
+    plan_nothing: "Nada que desactivar: todas las apps del perfil ya están desactivadas o no están instaladas.",
+    plan_preview_only: "No se ha cambiado nada en la TV. Esta versión solo muestra el plan; aplicarlo llegará en la siguiente.",
     error: "Error",
     scan_failed: "No se ha podido buscar en la red",
     detail: "detalle técnico",
@@ -493,6 +689,37 @@ const RU: Texts = Texts {
     err_no_answer: "Телевизор принимает подключения на порту ADB, но не отвечает. Перезапустите телевизор и попробуйте снова.",
     err_bad_ip: "Укажите локальный IPv4-адрес телевизора (например, 192.168.1.30). bravia-maxx подключается\nтолько к устройствам в вашей локальной сети.",
     cancelled: "Отменено. Ничего не сделано.",
+    apps_about: "Показать приложения телевизора и что о них говорит профиль (ничего не меняет)",
+    apps_long: "Показать приложения телевизора: сначала из профиля, с состоянием, категорией, риском и причиной.\n\nТолько читает данные; на телевизоре ничего не меняется.",
+    apps_all: "Показать также приложения, которых нет в профиле (в --json они есть всегда)",
+    debloat_about: "Показать, какие приложения будут отключены и почему (эта версия ничего не меняет)",
+    debloat_long: "Показать план отключения слежки, рекламы и ненужных приложений по категориям, с причиной для каждого.\n\nЭта версия только показывает план; на телевизоре ничего не меняется. Приложения никогда не удаляются.",
+    dry_run: "Только показать план (в этой версии — всегда)",
+    only: "Только эти категории через запятую: tracking, ads, bloat, launcher",
+    categories_word: "КАТЕГОРИИ",
+    include_caution: "Включить и приложения с пометкой «осторожно»",
+    profile_help: "Использовать этот профиль модели (файл TOML) вместо встроенного",
+    file_word: "ФАЙЛ",
+    err_bad_profile: "Не удалось прочитать файл профиля",
+    label_profile: "Профиль",
+    label_tracking: "Слежка/реклама",
+    none_active: "ничего не активно",
+    state_enabled: "включено",
+    state_disabled: "отключено",
+    risk_safe: "безопасно",
+    risk_caution: "осторожно",
+    col_package: "ПАКЕТ",
+    col_state: "СОСТОЯНИЕ",
+    col_category: "КАТЕГОРИЯ",
+    col_risk: "РИСК",
+    other_apps: "Другие приложения (нет в профиле):",
+    yours: "установлено вами",
+    no_model_profile: "Для этой модели ещё нет проверенного профиля: используются только приложения, безопасные для всех BRAVIA.",
+    plan_disable: "Отключить",
+    plan_caution: "Не включены, так как требуют осторожности (добавьте --include-caution):",
+    plan_kept: "Оставлены, чтобы у телевизора был главный экран (сначала назначьте главным экраном другой лаунчер):",
+    plan_nothing: "Отключать нечего: все приложения из профиля уже отключены или не установлены.",
+    plan_preview_only: "На телевизоре ничего не изменено. Эта версия только показывает план; применить его можно будет в следующей.",
     error: "Ошибка",
     scan_failed: "Не удалось выполнить поиск в сети",
     detail: "техническая информация",

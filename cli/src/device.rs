@@ -4,7 +4,7 @@
 //! [`discovery::clean`], and parsing never fails hard on unexpected output (the field is
 //! just left empty).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -19,7 +19,7 @@ const CMD_HOME: &str = "cmd package resolve-activity --brief -a android.intent.a
 const CMD_ANIMATIONS: &str = "settings get global window_animation_scale; \
      settings get global transition_animation_scale; \
      settings get global animator_duration_scale";
-const CMD_ENABLED: &str = "pm list packages -e";
+const CMD_ALL: &str = "pm list packages";
 const CMD_DISABLED: &str = "pm list packages -d";
 const CMD_THIRD_PARTY: &str = "pm list packages -3";
 
@@ -43,6 +43,27 @@ pub struct DeviceInfo {
     pub packages_enabled: Option<usize>,
     pub packages_disabled: Option<usize>,
     pub packages_third_party: Option<usize>,
+    /// The package lists behind the counts; `None` if they could not be read.
+    #[serde(skip)]
+    pub packages: Option<Packages>,
+}
+
+/// Installed packages (for the TV's user 0).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Packages {
+    pub all: BTreeSet<String>,
+    pub disabled: BTreeSet<String>,
+    pub third_party: BTreeSet<String>,
+}
+
+impl Packages {
+    pub fn is_installed(&self, package: &str) -> bool {
+        self.all.contains(package)
+    }
+
+    pub fn is_enabled(&self, package: &str) -> bool {
+        self.is_installed(package) && !self.disabled.contains(package)
+    }
 }
 
 /// Reads everything `doctor` shows. Only `getprop` is required; any other command that fails
@@ -57,7 +78,7 @@ pub fn collect(sh: &dyn Shell) -> Result<DeviceInfo> {
     let storage = sh.run(CMD_DF).ok().and_then(|t| parse_df(&t));
     let animations = sh.run(CMD_ANIMATIONS).unwrap_or_default();
     let mut scales = animations.lines().map(parse_scale);
-    let count = |cmd| sh.run(cmd).ok().map(|t| count_packages(&t));
+    let packages = read_packages(sh).ok();
 
     Ok(DeviceInfo {
         manufacturer: prop("ro.product.manufacturer"),
@@ -78,9 +99,20 @@ pub fn collect(sh: &dyn Shell) -> Result<DeviceInfo> {
             scales.next().flatten(),
             scales.next().flatten(),
         ],
-        packages_enabled: count(CMD_ENABLED),
-        packages_disabled: count(CMD_DISABLED),
-        packages_third_party: count(CMD_THIRD_PARTY),
+        packages_enabled: packages
+            .as_ref()
+            .map(|p| p.all.iter().filter(|x| !p.disabled.contains(*x)).count()),
+        packages_disabled: packages.as_ref().map(|p| p.disabled.len()),
+        packages_third_party: packages.as_ref().map(|p| p.third_party.len()),
+        packages,
+    })
+}
+
+fn read_packages(sh: &dyn Shell) -> Result<Packages> {
+    Ok(Packages {
+        all: parse_packages(&sh.run(CMD_ALL)?),
+        disabled: parse_packages(&sh.run(CMD_DISABLED)?),
+        third_party: parse_packages(&sh.run(CMD_THIRD_PARTY)?),
     })
 }
 
@@ -138,8 +170,13 @@ fn parse_scale(line: &str) -> Option<f32> {
         .filter(|v: &f32| v.is_finite() && *v >= 0.0)
 }
 
-fn count_packages(text: &str) -> usize {
-    text.lines().filter(|l| l.starts_with("package:")).count()
+/// `package:com.example.app` lines; anything that is not a valid package name is ignored.
+fn parse_packages(text: &str) -> BTreeSet<String> {
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix("package:"))
+        .filter(|p| is_package_name(p))
+        .map(String::from)
+        .collect()
 }
 
 /// Friendly name for well-known home screens.
@@ -204,7 +241,8 @@ mod tests {
         assert_eq!(parse_scale("null"), None);
         assert_eq!(parse_scale("NaN"), None);
         assert_eq!(parse_scale("-1"), None);
-        assert_eq!(count_packages("package:a.b\npackage:c.d\n\nnoise\n"), 2);
+        let p = parse_packages("package:a.b\npackage:c.d\n\nnoise\npackage:bad;rm\n");
+        assert_eq!(p.into_iter().collect::<Vec<_>>(), ["a.b", "c.d"]);
     }
 
     #[test]
@@ -242,9 +280,14 @@ mod tests {
                 (CMD_HOME, HOME),
                 (CMD_ANIMATIONS, "0.5\n0.5\nnull\n"),
                 (
+                    CMD_ALL,
+                    "package:tv.samba.ssm\npackage:com.sony.dtv.promos\npackage:a.b\n",
+                ),
+                (
                     CMD_DISABLED,
                     "package:tv.samba.ssm\npackage:com.sony.dtv.promos\n",
                 ),
+                (CMD_THIRD_PARTY, "package:a.b\n"),
             ]),
             asked: RefCell::default(),
         };
@@ -256,7 +299,11 @@ mod tests {
         assert_eq!(info.home_package.as_deref(), Some("com.spocky.projengmenu"));
         assert_eq!(info.animation_scales, [Some(0.5), Some(0.5), None]);
         assert_eq!(info.packages_disabled, Some(2));
-        assert_eq!(info.packages_enabled, None);
+        assert_eq!(info.packages_enabled, Some(1));
+        assert_eq!(info.packages_third_party, Some(1));
+        let pk = info.packages.as_ref().unwrap();
+        assert!(pk.is_installed("tv.samba.ssm") && !pk.is_enabled("tv.samba.ssm"));
+        assert!(pk.is_enabled("a.b") && !pk.is_installed("x.y"));
         // Only read-only commands are ever sent.
         for cmd in tv.asked.borrow().iter() {
             let first = cmd.split_whitespace().next().unwrap();

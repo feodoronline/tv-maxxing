@@ -1,23 +1,24 @@
+mod actions;
 mod adb;
 mod device;
 mod discovery;
 mod i18n;
 mod known;
+mod profile;
 mod report;
+mod session;
 mod target;
 
 use std::ffi::OsString;
-use std::io::{BufRead, IsTerminal};
-use std::net::IpAddr;
 use std::process::ExitCode;
-use std::sync::mpsc;
-use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result};
 use clap::{ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand};
 
-use i18n::Lang;
+use i18n::{Lang, Texts};
+use report::cell;
+use session::TvArgs;
 
 // Help texts live in i18n.rs; `localize` puts them in place for the chosen language.
 #[derive(Parser)]
@@ -51,20 +52,26 @@ enum Command {
         json: bool,
     },
     Doctor {
-        tv: Option<String>,
+        #[command(flatten)]
+        args: TvArgs,
+    },
+    Apps {
+        #[command(flatten)]
+        args: TvArgs,
         #[arg(long)]
-        json: bool,
+        all: bool,
+    },
+    Debloat {
+        #[command(flatten)]
+        args: TvArgs,
         #[arg(long)]
-        system_adb: bool,
-        #[arg(long, short)]
-        yes: bool,
+        dry_run: bool,
+        #[arg(long, value_parser = profile::parse_categories)]
+        only: Option<profile::Categories>,
+        #[arg(long)]
+        include_caution: bool,
     },
 }
-
-/// How long `doctor` and the other commands listen for TVs when none is named by IP.
-const FIND_WAIT: Duration = Duration::from_secs(4);
-/// Reading the TV takes about a second; this only catches a TV that stops answering.
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Puts the help texts of `lang` into the clap command.
 fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
@@ -104,17 +111,56 @@ fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
                 .mut_arg("json", |a| a.help(t.scan_json))
         })
         .mut_subcommand("doctor", |s| {
-            s.about(t.doctor_about)
-                .long_about(t.doctor_long)
-                .help_template(leaf_with_args)
-                .override_usage(format!(
-                    "bravia-maxx doctor [{}] [{}]",
-                    t.options_word, t.tv_word
-                ))
-                .mut_arg("tv", |a| a.help(t.doctor_tv).value_name(t.tv_word))
-                .mut_arg("json", |a| a.help(t.scan_json))
-                .mut_arg("system_adb", |a| a.help(t.system_adb))
-                .mut_arg("yes", |a| a.help(t.yes))
+            tv_command(
+                s,
+                t,
+                "doctor",
+                &leaf_with_args,
+                t.doctor_about,
+                t.doctor_long,
+            )
+        })
+        .mut_subcommand("apps", |s| {
+            tv_command(s, t, "apps", &leaf_with_args, t.apps_about, t.apps_long)
+                .mut_arg("all", |a| a.help(t.apps_all))
+        })
+        .mut_subcommand("debloat", |s| {
+            tv_command(
+                s,
+                t,
+                "debloat",
+                &leaf_with_args,
+                t.debloat_about,
+                t.debloat_long,
+            )
+            .mut_arg("dry_run", |a| a.help(t.dry_run))
+            .mut_arg("only", |a| a.help(t.only).value_name(t.categories_word))
+            .mut_arg("include_caution", |a| a.help(t.include_caution))
+        })
+}
+
+/// Help texts of the options every TV command shares (`TvArgs`).
+fn tv_command(
+    s: clap::Command,
+    t: &'static Texts,
+    name: &str,
+    template: &str,
+    about: &'static str,
+    long: &'static str,
+) -> clap::Command {
+    s.about(about)
+        .long_about(long)
+        .help_template(template.to_string())
+        .override_usage(format!(
+            "bravia-maxx {name} [{}] [{}]",
+            t.options_word, t.tv_word
+        ))
+        .mut_arg("tv", |a| a.help(t.doctor_tv).value_name(t.tv_word))
+        .mut_arg("json", |a| a.help(t.scan_json))
+        .mut_arg("system_adb", |a| a.help(t.system_adb))
+        .mut_arg("yes", |a| a.help(t.yes))
+        .mut_arg("profile", |a| {
+            a.help(t.profile_help).value_name(t.file_word)
         })
 }
 
@@ -127,12 +173,14 @@ fn main() -> ExitCode {
 
     let result = match cli.command {
         Command::Scan { wait, all, json } => scan(lang, wait, all, json),
-        Command::Doctor {
-            tv,
-            json,
-            system_adb,
-            yes,
-        } => doctor(lang, tv.as_deref(), json, system_adb, yes),
+        Command::Doctor { args } => doctor(lang, &args),
+        Command::Apps { args, all } => apps(lang, &args, all),
+        Command::Debloat {
+            args,
+            dry_run: _, // the only mode in this version
+            only,
+            include_caution,
+        } => debloat(lang, &args, only.as_ref(), include_caution),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -211,145 +259,59 @@ fn scan(lang: Lang, wait: u64, all: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn doctor(lang: Lang, query: Option<&str>, json: bool, system_adb: bool, yes: bool) -> Result<()> {
-    let t = lang.texts();
-    let (tv, named_by_ip) = find_tv(lang, query, json)?;
-    let who = describe(&tv);
-    if !named_by_ip && !yes && !known::is_known(tv.ip, tv.name.as_deref()) {
-        confirm_first_connection(lang, &who)?;
-    }
-    if !json {
-        eprintln!("{}", lang.connecting(&who));
-    }
-
-    let shell = adb::connect(tv.ip, system_adb, &|| eprintln!("{}", t.waiting_auth))
-        .map_err(|e| connect_error(lang, e))?;
-    // Not being able to save it only means the question comes again next time.
-    let _ = known::remember(tv.ip, tv.name.as_deref());
-    let info = with_timeout(READ_TIMEOUT, move || device::collect(shell.as_ref()))
-        .ok_or_else(|| anyhow!(t.err_timeout))?
-        .context(t.err_connect)?;
-
-    if json {
-        let report = report::Report {
-            tv: &tv,
-            device: &info,
-        };
+fn doctor(lang: Lang, args: &TvArgs) -> Result<()> {
+    let s = session::open(lang, args)?;
+    let report = report::Report::new(&s.tv, &s.info, &s.profiles);
+    if args.json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
-        println!("{}", report::render(lang, &tv, &info));
+        println!("{}", report::render(lang, &report, &s.profiles));
     }
     Ok(())
 }
 
-/// "KD-65AG8 (192.168.1.30)", or just the address when the TV has no name.
-fn describe(tv: &discovery::Tv) -> String {
-    let (label, ip) = (report::tv_label(tv), tv.ip.to_string());
-    if label == ip {
-        ip
+fn apps(lang: Lang, args: &TvArgs, all: bool) -> Result<()> {
+    let s = session::open(lang, args)?;
+    let packages = s.info.packages.as_ref().context(lang.texts().err_connect)?;
+    let report = actions::apps::build(&s.tv, &s.profiles, packages);
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
-        format!("{label} ({ip})")
+        let who = session::describe(&s.tv);
+        println!(
+            "{}",
+            actions::apps::render(lang, &who, &s.profiles, &report, all)
+        );
     }
+    Ok(())
 }
 
-/// Asks before connecting for the first time to a TV that was found on the network: anything
-/// on the LAN can answer mDNS as a "BRAVIA". Without a terminal to ask, it refuses.
-fn confirm_first_connection(lang: Lang, who: &str) -> Result<()> {
-    let t = lang.texts();
-    if !std::io::stdin().is_terminal() {
-        bail!(lang.confirm_needed(who));
-    }
-    eprint!("{} ", lang.confirm_first(who));
-    let mut answer = String::new();
-    std::io::stdin().lock().read_line(&mut answer)?;
-    if i18n::is_yes(&answer) {
-        Ok(())
+fn debloat(
+    lang: Lang,
+    args: &TvArgs,
+    only: Option<&profile::Categories>,
+    include_caution: bool,
+) -> Result<()> {
+    let s = session::open(lang, args)?;
+    let packages = s.info.packages.as_ref().context(lang.texts().err_connect)?;
+    let home = s.info.home_package.as_deref();
+    let plan = profile::plan(&s.profiles.apps, packages, home, only, include_caution);
+    if args.json {
+        let report = actions::debloat::PlanReport {
+            tv: &s.tv,
+            profile: s.profiles.summary(),
+            plan: &plan,
+            dry_run: true,
+        };
+        println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
-        bail!(t.cancelled)
+        let who = session::describe(&s.tv);
+        println!(
+            "{}",
+            actions::debloat::render(lang, &who, &s.profiles, &plan)
+        );
     }
-}
-
-/// The TV a command acts on: the IP given, the TV with the name given, or the only BRAVIA.
-/// The flag says whether the user gave the IP (then no confirmation is needed).
-fn find_tv(lang: Lang, query: Option<&str>, quiet: bool) -> Result<(discovery::Tv, bool)> {
-    let t = lang.texts();
-    if let Some(ip) = query.and_then(|q| q.trim().parse::<IpAddr>().ok()) {
-        if !is_allowed_target(ip) {
-            bail!(t.err_bad_ip);
-        }
-        return Ok((discovery::probe_ip(ip), true));
-    }
-    if !quiet {
-        eprintln!("{}", lang.searching(FIND_WAIT.as_secs()));
-    }
-    let tvs = discovery::scan(FIND_WAIT).context(t.scan_failed)?;
-    match target::choose(query, tvs) {
-        target::Choice::One(tv) => Ok((*tv, false)),
-        target::Choice::NoneFound => bail!(t.none_bravia),
-        target::Choice::Several(tvs) => bail!("{}\n{}", t.several_tvs, tv_list(&tvs)),
-        target::Choice::NoMatch(tvs) => {
-            let wanted = discovery::clean(query.unwrap_or_default());
-            if tvs.is_empty() {
-                bail!(lang.no_match(&wanted))
-            }
-            bail!(
-                "{}\n{}\n{}",
-                lang.no_match(&wanted),
-                t.tvs_found,
-                tv_list(&tvs)
-            )
-        }
-    }
-}
-
-/// Only IPv4 addresses of the local network (or this computer, for an emulator).
-fn is_allowed_target(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => discovery::is_local(v4) || v4.is_loopback(),
-        IpAddr::V6(_) => false,
-    }
-}
-
-fn tv_list(tvs: &[discovery::Tv]) -> String {
-    tvs.iter()
-        .map(|tv| format!("  {:<24} {}", cell(&report::tv_label(tv), 24), tv.ip))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn connect_error(lang: Lang, e: adb::ConnectError) -> anyhow::Error {
-    let t = lang.texts();
-    match e {
-        adb::ConnectError::PortClosed => anyhow!("{}\n\n{}", t.err_adb_closed, t.hint_closed),
-        adb::ConnectError::NotAuthorized => anyhow!(t.err_not_authorized),
-        adb::ConnectError::NoSystemAdb => anyhow!(t.err_no_system_adb),
-        adb::ConnectError::NoAnswer => anyhow!(t.err_no_answer),
-        adb::ConnectError::Failed(e) => e.context(t.err_connect),
-    }
-}
-
-/// Runs `f` on another thread and gives up after `limit` (the thread is left behind).
-fn with_timeout<T: Send + 'static>(
-    limit: Duration,
-    f: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = tx.send(f());
-    });
-    rx.recv_timeout(limit).ok()
-}
-
-/// Fits a value into a table column, marking it with "…" when it is cut.
-/// The full value is still available with --json.
-fn cell(s: &str, width: usize) -> String {
-    if s.chars().count() <= width {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(width - 1).collect();
-        out.push('…');
-        out
-    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -373,31 +335,44 @@ mod tests {
             localize(Cli::command(), lang).debug_assert();
             let mut cmd = localize(Cli::command(), lang);
             cmd.build();
-            let help = cmd
-                .find_subcommand_mut("scan")
-                .unwrap()
-                .render_long_help()
-                .to_string();
-            assert!(help.contains(word), "{lang:?}: {help}");
-            assert!(help.contains("--lang"), "{lang:?}: global --lang missing");
-            assert!(help.contains(lang.texts().scan_json), "{lang:?}");
+            for sub in ["scan", "doctor", "apps", "debloat"] {
+                let help = cmd
+                    .find_subcommand_mut(sub)
+                    .unwrap()
+                    .render_long_help()
+                    .to_string();
+                assert!(help.contains(word), "{lang:?} {sub}: {help}");
+                assert!(
+                    help.contains("--lang"),
+                    "{lang:?} {sub}: global --lang missing"
+                );
+                assert!(help.contains(lang.texts().scan_json), "{lang:?} {sub}");
+            }
         }
     }
 
     #[test]
-    fn only_local_ipv4_targets() {
-        for ok in [
-            "192.168.1.30",
-            "10.0.0.2",
-            "172.16.5.4",
-            "169.254.1.1",
-            "127.0.0.1",
-        ] {
-            assert!(is_allowed_target(ok.parse().unwrap()), "{ok}");
-        }
-        for bad in ["8.8.8.8", "1.1.1.1", "fe80::1", "fd00::1", "::1"] {
-            assert!(!is_allowed_target(bad.parse().unwrap()), "{bad}");
-        }
+    fn debloat_options_parse() {
+        let m = localize(Cli::command(), Lang::En)
+            .try_get_matches_from([
+                "bravia-maxx",
+                "debloat",
+                "--dry-run",
+                "--only",
+                "tracking,ads",
+                "Salon",
+            ])
+            .unwrap();
+        let Command::Debloat { args, only, .. } = Cli::from_arg_matches(&m).unwrap().command else {
+            panic!("not debloat");
+        };
+        assert_eq!(args.tv.as_deref(), Some("Salon"));
+        assert_eq!(only.unwrap().0.len(), 2);
+        assert!(
+            localize(Cli::command(), Lang::En)
+                .try_get_matches_from(["bravia-maxx", "debloat", "--only", "spyware"])
+                .is_err()
+        );
     }
 
     #[test]

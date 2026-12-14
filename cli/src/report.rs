@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::device::{self, DeviceInfo};
 use crate::discovery::Tv;
 use crate::i18n::Lang;
+use crate::profile::{self, Selection, SelectionSummary};
 
 const UNKNOWN: &str = "-";
 
@@ -14,6 +15,38 @@ const UNKNOWN: &str = "-";
 pub struct Report<'a> {
     pub tv: &'a Tv,
     pub device: &'a DeviceInfo,
+    pub profile: SelectionSummary<'a>,
+    /// Tracking and ads apps of the profile that are still enabled (`None`: unknown).
+    pub tracking_active: Option<Vec<&'a str>>,
+}
+
+impl<'a> Report<'a> {
+    pub fn new(tv: &'a Tv, device: &'a DeviceInfo, profiles: &'a Selection) -> Self {
+        let tracking_active = device.packages.as_ref().map(|pk| {
+            profile::active_tracking(&profiles.apps, pk)
+                .into_iter()
+                .map(|a| a.package.as_str())
+                .collect()
+        });
+        Report {
+            tv,
+            device,
+            profile: profiles.summary(),
+            tracking_active,
+        }
+    }
+}
+
+/// Fits a value into a table column, marking it with "…" when it is cut.
+/// The full value is still available with --json.
+pub fn cell(s: &str, width: usize) -> String {
+    if s.chars().count() <= width {
+        s.to_string()
+    } else {
+        let mut out: String = s.chars().take(width.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
 }
 
 /// Name to show for a TV: its friendly name, else its model, else its address.
@@ -25,8 +58,9 @@ pub fn tv_label(tv: &Tv) -> String {
         .unwrap_or_else(|| tv.ip.to_string())
 }
 
-pub fn render(lang: Lang, tv: &Tv, d: &DeviceInfo) -> String {
+pub fn render(lang: Lang, report: &Report, profiles: &Selection) -> String {
     let t = lang.texts();
+    let (tv, d) = (report.tv, report.device);
     let rows = [
         (t.label_model, model(tv, d)),
         (t.label_android, android(lang, d)),
@@ -45,6 +79,11 @@ pub fn render(lang: Lang, tv: &Tv, d: &DeviceInfo) -> String {
         (t.label_home, home(d)),
         (t.label_animations, animations(lang, d.animation_scales)),
         (t.label_apps, apps(lang, d)),
+        (t.label_profile, lang.profile_desc(profiles)),
+        (
+            t.label_tracking,
+            tracking(lang, report.tracking_active.as_deref()),
+        ),
     ];
     let width = rows
         .iter()
@@ -147,6 +186,26 @@ fn animations(lang: Lang, scales: [Option<f32>; 3]) -> String {
     )
 }
 
+fn tracking(lang: Lang, active: Option<&[&str]>) -> String {
+    const SHOWN: usize = 3;
+    match active {
+        None => UNKNOWN.into(),
+        Some([]) => lang.texts().none_active.into(),
+        Some(list) => {
+            let mut names = list
+                .iter()
+                .take(SHOWN)
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", ");
+            if list.len() > SHOWN {
+                names.push_str(", …");
+            }
+            lang.active_apps(list.len(), &names)
+        }
+    }
+}
+
 fn apps(lang: Lang, d: &DeviceInfo) -> String {
     let n = |v: Option<usize>| v.map_or_else(|| UNKNOWN.to_string(), |v| v.to_string());
     lang.apps_summary(
@@ -161,7 +220,7 @@ mod tests {
     use super::*;
     use std::net::{IpAddr, Ipv4Addr};
 
-    fn sample() -> (Tv, DeviceInfo) {
+    fn sample() -> (Tv, DeviceInfo, Selection) {
         let mut tv = Tv::sample(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30)));
         tv.name = Some("KD-65AG8".into());
         tv.model = Some("KD-65AG8".into());
@@ -181,14 +240,30 @@ mod tests {
             packages_enabled: Some(175),
             packages_disabled: Some(20),
             packages_third_party: Some(17),
+            packages: Some(device::Packages {
+                all: [
+                    "tv.samba.ssm",
+                    "com.sony.dtv.promos",
+                    "com.google.android.feedback",
+                ]
+                .map(String::from)
+                .into(),
+                disabled: ["com.google.android.feedback".to_string()].into(),
+                third_party: std::collections::BTreeSet::new(),
+            }),
         };
-        (tv, d)
+        let sel = profile::select(d.product.as_deref(), d.android.as_deref(), None).unwrap();
+        (tv, d, sel)
+    }
+
+    fn text(lang: Lang, tv: &Tv, d: &DeviceInfo, sel: &Selection) -> String {
+        render(lang, &Report::new(tv, d, sel), sel)
     }
 
     #[test]
     fn renders_a_full_report() {
-        let (tv, d) = sample();
-        let text = render(Lang::En, &tv, &d);
+        let (tv, d, sel) = sample();
+        let text = text(Lang::En, &tv, &d, &sel);
         assert!(text.starts_with("KD-65AG8 · 192.168.1.30\n"));
         assert!(text.contains("Sony KD-65AG8 (BRAVIA_ATV3_4K_EU)"));
         assert!(text.contains("9 (API 28), build PTT1.190515.001.S54"));
@@ -196,12 +271,33 @@ mod tests {
         assert!(text.contains("Projectivy Launcher (com.spocky.projengmenu)"));
         assert!(text.contains("  Animations      0.5x\n"));
         assert!(text.contains("175 enabled, 20 disabled, 17 installed by you"));
+        assert!(text.contains("Profile         atv3-4k (tested on KD-65AG8)\n"));
+        assert!(text.contains("Tracking/ads    2 active: tv.samba.ssm, com.sony.dtv.promos\n"));
         assert!(text.ends_with("Nothing was changed on the TV."));
 
-        let es = render(Lang::Es, &tv, &d);
+        let es = super::tests::text(Lang::Es, &tv, &d, &sel);
         assert!(es.contains("0,2 GB libres de 1,9 GB") && es.contains("0,5x"));
-        let ru = render(Lang::Ru, &tv, &d);
+        let ru = super::tests::text(Lang::Ru, &tv, &d, &sel);
         assert!(ru.contains("свободно 3,1 ГБ из 8,2 ГБ"));
+    }
+
+    #[test]
+    fn tracking_line_and_json() {
+        let (tv, mut d, sel) = sample();
+        d.packages
+            .as_mut()
+            .unwrap()
+            .disabled
+            .extend(["tv.samba.ssm".into(), "com.sony.dtv.promos".into()]);
+        let report = Report::new(&tv, &d, &sel);
+        assert_eq!(report.tracking_active.as_deref(), Some(&[][..]));
+        assert!(render(Lang::Es, &report, &sel).contains("ninguna activa"));
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("\"tracking_active\":[]") && json.contains("\"model\":\"atv3-4k\""));
+        assert!(
+            !json.contains("\"packages\":"),
+            "package lists stay out of doctor's JSON"
+        );
     }
 
     #[test]
@@ -227,11 +323,13 @@ mod tests {
 
     #[test]
     fn missing_values_show_a_dash() {
-        let (tv, mut d) = sample();
+        let (tv, mut d, sel) = sample();
         d.memory_total_kb = None;
         d.home_package = None;
         d.packages_enabled = None;
-        let text = render(Lang::En, &tv, &d);
+        d.packages = None;
+        let text = text(Lang::En, &tv, &d, &sel);
+        assert!(text.contains("Tracking/ads    -\n"));
         assert!(text.contains("Memory          -\n"));
         assert!(text.contains("- enabled"));
     }

@@ -1,0 +1,67 @@
+# Sony BRAVIA 2019 4K family with Android TV 9 (AG8, AF8, XG9x...).
+#
+# Only the products listed in [match] use this profile; tested_on lists the exact TVs it was
+# checked on. Adds to common.toml.
+
+[match]
+product = ["BRAVIA_ATV3_4K_EU"]
+android = ["9"]
+tested_on = ["KD-65AG8"]
+
+[[app]]
+package = "com.sony.dtv.da.service"
+category = "tracking"
+reason.en = "Sony service that collects data about how the TV is used."
+reason.es = "Servicio de Sony que recoge datos sobre cómo se usa la TV."
+reason.ru = "Служба Sony, которая собирает данные об использовании телевизора."
+
+[[app]]
+package = "com.qterics.da.product"
+category = "tracking"
+reason.en = "Qterics agent that collects device data for Sony."
+reason.es = "Agente de Qterics que recoge datos del aparato para Sony."
+reason.ru = "Агент Qterics, который собирает данные устройства для Sony."
+
+[[app]]
+package = "com.sony.dtv.sonybugreportsys"
+category = "tracking"
+reason.en = "Sends bug reports to Sony."
+reason.es = "Envía informes de errores a Sony."
+reason.ru = "Отправляет отчёты об ошибках в Sony."
+
+[[app]]
+package = "com.sony.dtv.sonyselect"
+category = "ads"
+reason.en = "Sony Select: promoted app recommendations."
+reason.es = "Sony Select: recomendaciones de apps promocionadas."
+reason.ru = "Sony Select: продвигаемые рекомендации приложений."
+
+[[app]]
+package = "com.sony.dtv.sonyselect.overlay"
+category = "ads"
+reason.en = "Shows Sony Select on screen."
+reason.es = "Muestra Sony Select en pantalla."
+reason.ru = "Показывает Sony Select на экране."
+
+[[app]]
+package = "com.sony.dtv.multiscreendemo"
+category = "bloat"
+reason.en = "Shop demo for several screens."
+reason.es = "Demostración para tiendas con varias pantallas."
+reason.ru = "Демо для магазинов с несколькими экранами."
+
+[[app]]
+package = "com.sony.dtv.youview"
+category = "bloat"
+risk = "caution"
+reason.en = "YouView, the UK TV guide. Only disable it if you do not use YouView."
+reason.es = "YouView, la guía de TV del Reino Unido. Desactívala solo si no usas YouView."
+reason.ru = "YouView, телегид для Великобритании. Отключайте, только если не пользуетесь YouView."
+
+[[app]]
+package = "com.youview.tv.servicehost"
+category = "bloat"
+risk = "caution"
+reason.en = "Background service for YouView. Only disable it if you do not use YouView."
+reason.es = "Servicio de fondo de YouView. Desactívalo solo si no usas YouView."
+reason.ru = "Фоновая служба YouView. Отключайте, только если не пользуетесь YouView."
