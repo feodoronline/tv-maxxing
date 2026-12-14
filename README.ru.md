@@ -22,26 +22,44 @@
   вставить в чат.
 - Правила для ИИ-агентов, которые работают с этим репозиторием, — в [AGENTS.md](AGENTS.md).
 
+## Установка
+
+macOS и Linux:
+
+```bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.ps1 | iex"
+```
+
+Или скачайте файл для своей системы на странице [Releases](https://github.com/feodoronline/TV_MAXXING/releases), или соберите программу
+с помощью [Rust](https://rustup.rs): `cargo install --locked --git https://github.com/feodoronline/TV_MAXXING bravia-maxx`.
+У каждого файла есть контрольная сумма SHA-256 и аттестация GitHub, по которой можно проверить,
+что он собран здесь: `gh attestation verify <файл> --repo feodoronline/TV_MAXXING`.
+
 ## Очистка BRAVIA
 
 1. На телевизоре: Настройки → Настройки устройства → Об устройстве → нажмите 7 раз на *Сборка*.
 2. Вернитесь в «Настройки устройства» → «Для разработчиков» → включите *Отладка по USB*.
-3. На компьютере с установленным [Rust](https://rustup.rs) (готовые сборки появятся в v0.1):
+3. На компьютере:
 
 ```bash
-cd cli
-cargo run --release -- scan        # найти телевизор; язык системы (--lang en, es, ru)
-cargo run --release -- doctor      # отчёт о телевизоре; ничего не меняет
-cargo run --release -- debloat     # что будет отключено и почему, затем спросит
-cargo run --release -- perf        # анимации 0,5x, чтобы меню работали быстрее (сначала спросит)
-cargo run --release -- restore     # отменяет последнее изменение; --all — все изменения
+bravia-maxx scan        # найти телевизор; язык системы (--lang en, es, ru)
+bravia-maxx doctor      # отчёт о телевизоре; ничего не меняет
+bravia-maxx debloat     # что будет отключено и почему, затем спросит
+bravia-maxx perf        # анимации 0,5x, чтобы меню работали быстрее (сначала спросит)
+bravia-maxx restore     # отменяет последнее изменение; --all — все изменения
 ```
 
 - `bravia-maxx` сам подключается по ADB: устанавливать `adb` не нужно. В первый раз программа
   попросит подтвердить телевизор, а телевизор запросит разрешение для этого компьютера; отметьте
   «Всегда разрешать отладку с этого компьютера».
 - Перед любым изменением программа показывает полный список, спрашивает и сохраняет резервную
-  копию в `~/.config/bravia-maxx/backups/`. Приложения отключаются, но никогда не удаляются. С
+  копию в `~/.config/bravia-maxx/backups/` (в Windows — `%APPDATA%\bravia-maxx\backups\`). Приложения отключаются, но никогда не удаляются. С
   `--dry-run` она только показывает, что сделала бы.
 - `apps` показывает приложения из профиля и их состояние; `perf --measure` измеряет, сколько
   ресурсов главный экран тратит в простое.

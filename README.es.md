@@ -21,27 +21,45 @@ rápido y con buen aspecto (en desarrollo, ver [PLAN.md](PLAN.md)):
   Claude, Codex, Gemini, Cursor o cualquier otro asistente, o podrás pegarla en un chat.
 - Para trabajar en este repositorio con un agente de programación, sus reglas están en [AGENTS.md](AGENTS.md).
 
+## Instalar
+
+macOS y Linux:
+
+```bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.ps1 | iex"
+```
+
+O descarga el archivo de tu sistema en [Releases](https://github.com/feodoronline/TV_MAXXING/releases), o compílalo con
+[Rust](https://rustup.rs): `cargo install --locked --git https://github.com/feodoronline/TV_MAXXING bravia-maxx`.
+Cada descarga lleva su suma SHA-256 y una atestación de GitHub, para comprobar que se compiló aquí:
+`gh attestation verify <archivo> --repo feodoronline/TV_MAXXING`.
+
 ## Limpiar una BRAVIA
 
 1. En la TV: Ajustes → Preferencias del dispositivo → Información (o Acerca de) → pulsa 7 veces
    en *Compilación*.
 2. Vuelve a Preferencias del dispositivo → Opciones para desarrolladores → activa *Depuración USB*.
-3. En el ordenador, con [Rust](https://rustup.rs) instalado (con la v0.1 habrá descargas listas para usar):
+3. En el ordenador:
 
 ```bash
-cd cli
-cargo run --release -- scan        # busca la TV; idioma del sistema (--lang en, es, ru)
-cargo run --release -- doctor      # informe de la TV; no cambia nada
-cargo run --release -- debloat     # qué desactivaría y por qué, y luego pregunta
-cargo run --release -- perf        # animaciones a 0,5x, para que los menús vayan más rápidos (pregunta antes)
-cargo run --release -- restore     # deshace el último cambio; --all los deshace todos
+bravia-maxx scan        # busca la TV; idioma del sistema (--lang en, es, ru)
+bravia-maxx doctor      # informe de la TV; no cambia nada
+bravia-maxx debloat     # qué desactivaría y por qué, y luego pregunta
+bravia-maxx perf        # animaciones a 0,5x, para que los menús vayan más rápidos (pregunta antes)
+bravia-maxx restore     # deshace el último cambio; --all los deshace todos
 ```
 
 - `bravia-maxx` se conecta por ADB por su cuenta: no hace falta instalar `adb`. La primera vez te
   pide confirmar la TV, y la TV pide permiso para este ordenador; marca "Permitir siempre desde
   este ordenador".
 - Antes de cambiar nada enseña la lista completa y pregunta, y guarda una copia de seguridad en
-  `~/.config/bravia-maxx/backups/`. Las apps se desactivan, nunca se desinstalan. Con `--dry-run`
+  `~/.config/bravia-maxx/backups/` (en Windows, `%APPDATA%\bravia-maxx\backups\`). Las apps se desactivan, nunca se desinstalan. Con `--dry-run`
   solo enseña lo que haría.
 - `apps` lista las apps del perfil y su estado; `perf --measure` mide cuánto consume la pantalla de
   inicio en reposo.

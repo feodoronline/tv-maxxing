@@ -20,26 +20,44 @@ Open-source tools to make a Sony BRAVIA Android TV clean, fast and good-looking
   Codex, Gemini, Cursor or any other assistant will be able to follow it, or you can paste it into a chat.
 - To work on this repository with an AI coding agent, its rules are in [AGENTS.md](AGENTS.md).
 
+## Install
+
+macOS and Linux:
+
+```bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.ps1 | iex"
+```
+
+Or download the file for your system from [Releases](https://github.com/feodoronline/TV_MAXXING/releases), or build it with
+[Rust](https://rustup.rs): `cargo install --locked --git https://github.com/feodoronline/TV_MAXXING bravia-maxx`.
+Every download has a SHA-256 checksum and a GitHub attestation, to check it was built here:
+`gh attestation verify <file> --repo feodoronline/TV_MAXXING`.
+
 ## Clean up a BRAVIA
 
 1. On the TV: Settings → Device Preferences → About → press *Build* 7 times.
 2. Go back to Device Preferences → Developer options → turn on *USB debugging*.
-3. On the computer, with [Rust](https://rustup.rs) installed (ready-made downloads will come with v0.1):
+3. On the computer:
 
 ```bash
-cd cli
-cargo run --release -- scan        # find the TV; language from the system (--lang en, es, ru)
-cargo run --release -- doctor      # report of the TV; changes nothing
-cargo run --release -- debloat     # what it would disable and why, then it asks
-cargo run --release -- perf        # animations at 0.5x, so menus feel faster (asks first)
-cargo run --release -- restore     # undoes the last change; --all undoes all of them
+bravia-maxx scan        # find the TV; language from the system (--lang en, es, ru)
+bravia-maxx doctor      # report of the TV; changes nothing
+bravia-maxx debloat     # what it would disable and why, then it asks
+bravia-maxx perf        # animations at 0.5x, so menus feel faster (asks first)
+bravia-maxx restore     # undoes the last change; --all undoes all of them
 ```
 
 - `bravia-maxx` connects over ADB by itself: you don't need to install `adb`. The first time, it
   asks you to confirm the TV, and the TV asks to allow this computer; tick "Always allow from this
   computer".
 - Before changing anything it shows the full list and asks, and it saves a backup in
-  `~/.config/bravia-maxx/backups/`. Apps are disabled, never uninstalled. With `--dry-run` it only
+  `~/.config/bravia-maxx/backups/` (on Windows, `%APPDATA%\bravia-maxx\backups\`). Apps are disabled, never uninstalled. With `--dry-run` it only
   shows what it would do.
 - `apps` lists the apps in the profile and their state; `perf --measure` measures how much the home
   screen uses while idle.

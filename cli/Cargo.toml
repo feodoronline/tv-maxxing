@@ -2,8 +2,14 @@
 name = "bravia-maxx"
 version = "0.1.0"
 edition = "2024"
-description = "Clean up, speed up and restyle Sony BRAVIA Android TVs"
+description = "Find, clean up and speed up Sony BRAVIA Android TVs over ADB, reversibly"
 license = "MIT"
+repository = "https://github.com/feodoronline/TV_MAXXING"
+readme = "../README.md"
+keywords = ["bravia", "android-tv", "adb", "debloat", "sony"]
+categories = ["command-line-utilities"]
+# Only what the binary needs: the code and the app profiles it embeds.
+include = ["src/**/*.rs", "profiles/**/*.toml", "Cargo.toml", "LICENSE"]
 
 [dependencies]
 adb_client = { version = "4.0.1", default-features = false }
@@ -16,9 +22,8 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sys-locale = "0.3.2"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
-ureq = { version = "3.6.0", features = ["json"] }
+ureq = { version = "3.6.0", default-features = false, features = ["json"] }  # plain HTTP to the TV only: no TLS
 
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true
+[package.metadata.dist]
+# The archives carry the README in all three languages.
+include = ["../README.es.md", "../README.ru.md"]

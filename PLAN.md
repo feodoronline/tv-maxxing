@@ -31,8 +31,14 @@ TV_MAXXING/
 ├── CLAUDE.md                  Importa AGENTS.md (Claude Code)
 ├── PLAN.md                    Este documento
 ├── LICENSE                    MIT
+├── Cargo.toml                 Espacio de trabajo de Rust (miembro: cli/) y perfil de compilación
+├── dist-workspace.toml        Configuración de cargo-dist (sistemas, instaladores, acciones fijadas)
 ├── cli/                       bravia-maxx (Rust)
 │   ├── Cargo.toml
+│   ├── profiles/              Base de datos de apps por modelo (TOML, la amplía la comunidad)
+│   │   ├── common.toml        Apps seguras de desactivar en todas las BRAVIA con Android TV
+│   │   └── models/
+│   │       └── atv3-4k.toml   Familia AG8/AF8/XG9x (Android TV 9), probado en KD-65AG8
 │   └── src/
 │       ├── main.rs            Comandos y opciones (clap)
 │       ├── i18n.rs            Todos los textos que ve el usuario, en inglés, español y ruso
@@ -49,10 +55,6 @@ TV_MAXXING/
 │           ├── perf.rs        Animaciones, procesos en segundo plano, medición de fps y memoria
 │           ├── launcher.rs    Instalar el launcher y ponerlo como inicio
 │           └── restore.rs     Volver al estado guardado
-├── profiles/                  Base de datos de apps por modelo (TOML, la amplía la comunidad)
-│   ├── common.toml            Apps seguras de desactivar en todas las BRAVIA con Android TV
-│   └── models/
-│       └── atv3-4k.toml       Familia AG8/AF8/XG9x (Android TV 9), probado en KD-65AG8
 ├── launcher/                  Maxx Launcher (Android, Gradle, Kotlin sin Compose)
 │   └── app/src/main/kotlin/dev/tvmaxxing/launcher/
 │       ├── MainActivity.kt
@@ -69,8 +71,10 @@ TV_MAXXING/
 │   └── screenshots/
 ├── tools/dev/                 Scripts de desarrollo del launcher (deploy, captura, medición)
 └── .github/workflows/
-    ├── ci.yml                 cargo test + clippy, compilación del launcher, validación de perfiles
-    └── release.yml            Al crear un tag: binarios para macOS/Linux/Windows + APK firmado
+    ├── ci.yml                 fmt, clippy y tests (incluida la validación de perfiles) en
+    │                          Linux, macOS y Windows; desde v0.2, también el launcher
+    └── release.yml            Generado por cargo-dist: al subir un tag vX.Y.Z, binarios para
+                               macOS/Linux/Windows; desde v0.2, también el APK firmado
 ```
 
 Los antiguos scripts de `tools/bravia/` se eliminaron al terminar C3: `bravia-maxx` hace lo mismo con más garantías.
@@ -151,7 +155,7 @@ Categorías: `tracking`, `ads`, `bloat`, `launcher`. Riesgo: `safe` (por defecto
 (solo con `--include-caution`). El motivo lo lee el usuario antes de aceptar: inglés obligatorio,
 español y ruso opcionales (si faltan, se muestra en inglés). Los perfiles van dentro del programa
 (`include_str!`), y `--profile <archivo>` usa otro perfil de modelo para probarlo. Los tests
-comprueban que los perfiles integrados son válidos y no repiten apps; la CI (C4) los ejecutará.
+comprueban que los perfiles integrados son válidos y no repiten apps; la CI los ejecuta en Linux, macOS y Windows.
 Guía para la comunidad: `docs/profiles.md`.
 
 Reglas del plan de `debloat`: nunca se desactiva la app que es ahora la pantalla de inicio, y una
@@ -186,7 +190,15 @@ regiones se añadirán cuando alguien las pruebe.
 - **Búsqueda:** mDNS (`_androidtvremote2._tcp`, `_googlecast._tcp`) y la API REST de Sony
   (`/sony/system`) para confirmar el modelo.
 - **Distribución:** binarios en GitHub Releases generados con `cargo-dist` (macOS arm64/x86_64,
-  Linux, Windows), `cargo install bravia-maxx` y, más adelante, Homebrew.
+  Linux x86_64/arm64, Windows x86_64), cada uno compilado en su propia máquina de GitHub, con suma
+  SHA-256 y atestación de GitHub (`gh attestation verify`). Instaladores de una línea para
+  macOS/Linux (`sh`) y Windows (PowerShell), que instalan en `~/.local/bin`; también
+  `cargo install --git` y, si se publica en crates.io, `cargo install bravia-maxx`. Más adelante,
+  Homebrew. Los binarios de macOS no están firmados por Apple: el instalador no los marca como
+  descargados, pero un archivo bajado con el navegador puede necesitar
+  `xattr -d com.apple.quarantine bravia-maxx`.
+- **Sin TLS propio:** solo se habla HTTP con la TV (API REST de Sony) y ADB, así que `ureq` va sin
+  TLS. `adb_client` trae `rustls` con `ring` para el emparejamiento de Android 11+.
 
 ## Maxx Launcher
 
@@ -278,9 +290,9 @@ Orden de trabajo de v0.1:
    `perf` solo cambia las animaciones: los demás ajustes de rendimiento de las opciones de
    desarrollador (límite de procesos en segundo plano...) se pierden al reiniciar o pueden romper
    apps, así que no se tocan. Al terminar C3 se eliminaron los scripts de `tools/bravia/`.
-5. **C4:** CI, `cargo-dist` y primera release. Ojo: los perfiles se incluyen con
-   `include_str!("../../profiles/...")`, fuera del crate `cli/`; funciona para los binarios y
-   `cargo install --git`, pero para publicar en crates.io habrá que copiarlos dentro del crate.
+5. **C4:** CI, `cargo-dist` y primera release. Los perfiles pasaron a `cli/profiles/`, dentro del
+   crate, para que `cargo package` funcione (comprobado), y la raíz es un espacio de trabajo de
+   Cargo. Publicar el repo, la release y crates.io requieren la confirmación del usuario.
 
 ## Git
 
@@ -291,4 +303,5 @@ Orden de trabajo de v0.1:
 ## Decisiones pendientes
 
 - Nombre definitivo del launcher (provisional: Maxx Launcher, paquete `dev.tvmaxxing.launcher`).
-- Momento de publicar el repo en GitHub (propuesta: al terminar C1, con `scan` y `doctor` funcionando).
+- Publicar en GitHub (`feodoronline/TV_MAXXING`) y crear la release v0.1.0: al terminar C4, con la
+  confirmación del usuario. Publicar en crates.io (irreversible: una versión publicada no se borra).

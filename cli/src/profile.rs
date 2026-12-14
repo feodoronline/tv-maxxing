@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::device::{self, Packages};
 use crate::i18n::Lang;
 
-const COMMON: &str = include_str!("../../profiles/common.toml");
+const COMMON: &str = include_str!("../profiles/common.toml");
 
 /// Packages no profile may list: disabling them can leave the TV unable to start, to show a
 /// home screen or settings, or to talk ADB, which `restore` could then not undo. Not
@@ -53,10 +53,7 @@ fn is_printable(text: &str) -> bool {
     text.chars()
         .all(|c| crate::discovery::clean(&c.to_string()) == c.to_string())
 }
-const MODELS: &[(&str, &str)] = &[(
-    "atv3-4k",
-    include_str!("../../profiles/models/atv3-4k.toml"),
-)];
+const MODELS: &[(&str, &str)] = &[("atv3-4k", include_str!("../profiles/models/atv3-4k.toml"))];
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
