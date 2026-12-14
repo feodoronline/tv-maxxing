@@ -14,6 +14,45 @@ use crate::device::{self, Packages};
 use crate::i18n::Lang;
 
 const COMMON: &str = include_str!("../../profiles/common.toml");
+
+/// Packages no profile may list: disabling them can leave the TV unable to start, to show a
+/// home screen or settings, or to talk ADB, which `restore` could then not undo. Not
+/// exhaustive; a last line of defence for profiles from the community or `--profile`.
+const NEVER_DISABLE: &[&str] = &[
+    "android",
+    "com.android.systemui",
+    "com.android.settings",
+    "com.android.tv.settings",
+    "com.android.shell",
+    "com.android.packageinstaller",
+    "com.google.android.packageinstaller",
+    "com.android.inputdevices",
+    "com.android.tv",
+    "com.google.android.gms",
+    "com.google.android.gsf",
+    "com.google.android.webview",
+    "com.google.android.leanback.ime",
+    "com.google.android.tungsten.setupwraith",
+    "com.sony.dtv.tvx",
+    "dev.tvmaxxing.launcher",
+];
+const NEVER_DISABLE_PREFIXES: &[&str] = &["com.android.providers.", "com.sony.dtv.tvinput"];
+/// Longest reason accepted, in characters.
+const MAX_REASON: usize = 300;
+
+fn is_protected(package: &str) -> bool {
+    NEVER_DISABLE.contains(&package)
+        || NEVER_DISABLE_PREFIXES
+            .iter()
+            .any(|p| package.starts_with(p))
+}
+
+/// Text that will be printed: no control or invisible format characters, so a profile cannot
+/// rewrite the terminal and make the plan look different from what it is.
+fn is_printable(text: &str) -> bool {
+    text.chars()
+        .all(|c| crate::discovery::clean(&c.to_string()) == c.to_string())
+}
 const MODELS: &[(&str, &str)] = &[(
     "atv3-4k",
     include_str!("../../profiles/models/atv3-4k.toml"),
@@ -105,11 +144,12 @@ pub fn parse_categories(value: &str) -> Result<Categories, String> {
     let names = || "tracking, ads, bloat, launcher".to_string();
     let mut out = Vec::new();
     for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let category = match part.to_ascii_lowercase().as_str() {
-            "tracking" => Category::Tracking,
-            "ads" => Category::Ads,
-            "bloat" => Category::Bloat,
-            "launcher" => Category::Launcher,
+        // The English names, and the names the table shows in Spanish and Russian.
+        let category = match part.to_lowercase().as_str() {
+            "tracking" | "rastreo" | "слежка" => Category::Tracking,
+            "ads" | "anuncios" | "реклама" => Category::Ads,
+            "bloat" | "innecesarias" | "ненужное" => Category::Bloat,
+            "launcher" | "лаунчер" => Category::Launcher,
             _ => return Err(names()),
         };
         if !out.contains(&category) {
@@ -132,29 +172,50 @@ pub fn parse(text: &str, is_model: bool) -> Result<Profile> {
 
 fn validate(profile: &Profile, is_model: bool) -> Result<()> {
     match (&profile.matcher, is_model) {
-        (Some(m), true) => ensure!(!m.product.is_empty(), "[match] needs at least one product"),
+        (Some(m), true) => {
+            ensure!(!m.product.is_empty(), "[match] needs at least one product");
+            for value in m.product.iter().chain(&m.android).chain(&m.tested_on) {
+                ensure!(
+                    !value.trim().is_empty() && value.trim() == value && is_printable(value),
+                    "[match]: invalid value {value:?}"
+                );
+            }
+        }
         (None, true) => bail!("a model profile needs a [match] section"),
         (Some(_), false) => bail!("common.toml must not have a [match] section"),
         (None, false) => {}
     }
     let mut seen = HashSet::new();
     for app in &profile.apps {
+        let package = &app.package;
         ensure!(
-            device::is_package_name(&app.package),
-            "invalid package name: {}",
-            app.package
+            device::is_package_name(package),
+            "invalid package name: {package:?}"
         );
-        ensure!(seen.insert(&app.package), "{} is listed twice", app.package);
-        let texts = [
+        ensure!(seen.insert(package), "{package} is listed twice");
+        ensure!(!is_protected(package), "{package} must never be disabled");
+        ensure!(
+            app.category != Category::Launcher || device::launcher_name(package).is_some(),
+            "{package}: only known home screens can have category \"launcher\""
+        );
+        for text in [
             Some(&app.reason.en),
             app.reason.es.as_ref(),
             app.reason.ru.as_ref(),
-        ];
-        ensure!(
-            texts.iter().flatten().all(|t| !t.trim().is_empty()),
-            "{}: empty reason",
-            app.package
-        );
+        ]
+        .into_iter()
+        .flatten()
+        {
+            ensure!(!text.trim().is_empty(), "{package}: empty reason");
+            ensure!(
+                text.chars().count() <= MAX_REASON,
+                "{package}: reason longer than {MAX_REASON}"
+            );
+            ensure!(
+                is_printable(text),
+                "{package}: reason has control characters"
+            );
+        }
     }
     Ok(())
 }
@@ -175,6 +236,8 @@ pub struct Selection {
 pub struct SelectionSummary<'a> {
     pub model: Option<&'a str>,
     pub tested_on: &'a [String],
+    /// False when `--profile` forced a profile whose [match] does not fit this TV.
+    pub matches_tv: bool,
 }
 
 impl Selection {
@@ -182,6 +245,7 @@ impl Selection {
         SelectionSummary {
             model: self.model.as_deref(),
             tested_on: &self.tested_on,
+            matches_tv: !self.forced_mismatch,
         }
     }
 }
@@ -189,9 +253,10 @@ impl Selection {
 /// Reads a profile given with `--profile`; its id is the file name without `.toml`.
 pub fn load_file(path: &Path) -> Result<(String, Profile)> {
     let text = std::fs::read_to_string(path)?;
-    let id = path
-        .file_stem()
-        .map_or_else(|| "custom".into(), |s| s.to_string_lossy().into_owned());
+    let id = path.file_stem().map_or_else(
+        || "custom".into(),
+        |s| crate::discovery::clean(&s.to_string_lossy()),
+    );
     Ok((
         id,
         parse(&text, true).with_context(|| path.display().to_string())?,
@@ -273,8 +338,8 @@ impl Plan<'_> {
 /// Builds the plan. `home` is the package that opens with the Home button now.
 ///
 /// Safety rule from PLAN.md: an app is never disabled if it is the current home screen, and a
-/// launcher is only disabled when another app (not a launcher of the profile) is the home
-/// screen and enabled.
+/// launcher is only disabled when another launcher (installed by the user, or a known home
+/// screen, and not a launcher of the profile) is the home screen and enabled.
 pub fn plan<'a>(
     apps: &'a [App],
     packages: &Packages,
@@ -287,8 +352,14 @@ pub fn plan<'a>(
         .filter(|a| a.category == Category::Launcher)
         .map(|a| a.package.as_str())
         .collect();
-    let other_home_in_use =
-        home.is_some_and(|h| !profile_launchers.contains(h) && packages.is_enabled(h));
+    // "Another launcher" must be positively a launcher: an app the user installed, or a
+    // known home screen. Android's own fallback (com.android.tv.settings/FallbackHome, shown
+    // right after boot or when no launcher works) and setup wizards do not count.
+    let other_home_in_use = home.is_some_and(|h| {
+        !profile_launchers.contains(h)
+            && packages.is_enabled(h)
+            && (packages.third_party.contains(h) || device::launcher_name(h).is_some())
+    });
 
     let mut plan = Plan {
         disable: Vec::new(),
@@ -323,10 +394,12 @@ mod tests {
     use super::*;
 
     fn packages(installed: &[&str], disabled: &[&str]) -> Packages {
+        let set = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect();
         Packages {
-            all: installed.iter().map(|s| (*s).to_string()).collect(),
-            disabled: disabled.iter().map(|s| (*s).to_string()).collect(),
-            third_party: BTreeSet::new(),
+            all: set(installed),
+            disabled: set(disabled),
+            // Only these two count as installed by the user.
+            third_party: set(&["my.launcher", "a.tracking"]),
         }
     }
 
@@ -400,6 +473,38 @@ mod tests {
                 true,
             ),
             ("[match]\nproduct = []", true),
+            ("[match]\nproduct = [\"\"]", true),
+            ("[match]\nproduct = [\"A\"]\nandroid = [\" 9\"]", true),
+            (
+                "[match]\nproduct = [\"A\"]\ntested_on = [\"X\\u001b[2K\"]",
+                true,
+            ),
+            // Control characters that could rewrite the terminal.
+            (
+                "[[app]]\npackage = \"x.y\"\ncategory = \"ads\"\nreason.en = \"\\r\\u001b[2K fake\"",
+                false,
+            ),
+            (
+                "[[app]]\npackage = \"x.y\"\ncategory = \"ads\"\nreason.en = \"a\\nb\"",
+                false,
+            ),
+            (
+                "[[app]]\npackage = \"x.y\"\ncategory = \"ads\"\nreason.en = \"a\\u202eb\"",
+                false,
+            ),
+            // Critical packages and launcher misuse.
+            (
+                "[[app]]\npackage = \"com.android.systemui\"\ncategory = \"bloat\"\nreason.en = \"a\"",
+                false,
+            ),
+            (
+                "[[app]]\npackage = \"com.android.providers.settings\"\ncategory = \"bloat\"\nreason.en = \"a\"",
+                false,
+            ),
+            (
+                "[[app]]\npackage = \"x.y\"\ncategory = \"launcher\"\nreason.en = \"a\"",
+                false,
+            ),
         ];
         for (text, is_model) in bad {
             assert!(parse(text, is_model).is_err(), "{text}");
@@ -432,6 +537,11 @@ mod tests {
         let custom = ("mine".to_string(), parse(text, true).unwrap());
         let s = select(Some("BRAVIA_ATV3_4K_EU"), Some("9"), Some(custom)).unwrap();
         assert_eq!(s.model.as_deref(), Some("mine"));
+        assert!(
+            serde_json::to_string(&s.summary())
+                .unwrap()
+                .contains("\"matches_tv\":false")
+        );
         assert!(s.forced_mismatch);
         let samba: Vec<_> = s
             .apps
@@ -446,6 +556,10 @@ mod tests {
     fn categories_flag() {
         assert_eq!(
             parse_categories("tracking, ADS,tracking").unwrap(),
+            Categories(vec![Category::Tracking, Category::Ads])
+        );
+        assert_eq!(
+            parse_categories("rastreo,Реклама").unwrap(),
             Categories(vec![Category::Tracking, Category::Ads])
         );
         assert!(parse_categories("spyware").is_err());
@@ -471,15 +585,16 @@ mod tests {
             app("b.gone", Ads, Risk::Safe),
             app("c.done", Bloat, Risk::Safe),
             app("d.careful", Bloat, Risk::Caution),
-            app("e.launcher", Launcher, Risk::Safe),
+            app("com.google.android.tvlauncher", Launcher, Risk::Safe),
         ];
         let pk = packages(
             &[
                 "a.tracking",
                 "c.done",
                 "d.careful",
-                "e.launcher",
+                "com.google.android.tvlauncher",
                 "my.launcher",
+                "com.android.tv.settings",
             ],
             &["c.done"],
         );
@@ -487,15 +602,28 @@ mod tests {
 
         // Another launcher is the home screen: the profile launcher can go.
         let p = plan(&apps, &pk, Some("my.launcher"), None, false);
-        assert_eq!(names(&p.disable), ["a.tracking", "e.launcher"]);
+        assert_eq!(
+            names(&p.disable),
+            ["a.tracking", "com.google.android.tvlauncher"]
+        );
         assert_eq!((p.already_disabled, p.not_installed), (1, 1));
         assert_eq!(names(&p.caution), ["d.careful"]);
         assert_eq!(names(&p.kept_home), Vec::<String>::new());
 
-        // The profile launcher is the home screen, or the home screen is unknown: keep it.
-        for home in [Some("e.launcher"), None, Some("not.installed")] {
+        // The profile launcher is the home screen, the home screen is unknown, or it is
+        // Android's fallback home (right after boot): keep it.
+        for home in [
+            Some("com.google.android.tvlauncher"),
+            None,
+            Some("not.installed"),
+            Some("com.android.tv.settings"),
+        ] {
             let p = plan(&apps, &pk, home, None, false);
-            assert_eq!(names(&p.kept_home), ["e.launcher"], "{home:?}");
+            assert_eq!(
+                names(&p.kept_home),
+                ["com.google.android.tvlauncher"],
+                "{home:?}"
+            );
         }
 
         // --include-caution and --only.

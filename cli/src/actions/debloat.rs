@@ -37,7 +37,13 @@ pub fn render(lang: Lang, who: &str, profiles: &Selection, plan: &Plan) -> Strin
         );
     };
     if plan.is_empty() {
-        let _ = writeln!(out, "\n{}", t.plan_nothing);
+        // "Everything is already done" is only true when nothing was held back either.
+        let nothing = if plan.caution.is_empty() && plan.kept_home.is_empty() {
+            t.plan_nothing
+        } else {
+            t.plan_none
+        };
+        let _ = writeln!(out, "\n{nothing}");
     } else {
         let _ = writeln!(out, "\n{} ({}):", t.plan_disable, plan.disable.len());
         for category in Category::ALL {
@@ -130,6 +136,27 @@ mod tests {
 
         let ru = render(Lang::Ru, "KD-65AG8", &sel, &plan);
         assert!(ru.contains("Слежка") && ru.contains("распознаёт"));
+    }
+
+    #[test]
+    fn nothing_to_disable_but_something_held_back() {
+        let sel = profile::select(None, None, None).unwrap();
+        let pk = Packages {
+            all: set(&["com.google.android.tvlauncher"]),
+            disabled: set(&[]),
+            third_party: set(&[]),
+        };
+        let only = profile::Categories(vec![Category::Launcher]);
+        let plan = profile::plan(
+            &sel.apps,
+            &pk,
+            Some("com.google.android.tvlauncher"),
+            Some(&only),
+            true,
+        );
+        let text = render(Lang::En, "TV", &sel, &plan);
+        assert!(text.contains("\nNothing to disable.\n"), "{text}");
+        assert!(!text.contains(Lang::En.texts().plan_nothing));
     }
 
     #[test]

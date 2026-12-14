@@ -7,8 +7,9 @@ plain TOML files in [`profiles/`](../profiles):
 - `models/<family>.toml`: apps of one family of models. Used only when the TV's product name
   matches. If no model profile matches, only `common.toml` is used, and the user is told.
 
-Nothing is ever uninstalled: apps are disabled for the TV's user (`pm disable-user`) and
-`bravia-maxx restore` enables them again.
+Nothing is ever uninstalled: apps are disabled for the TV's user (`pm disable-user`) and can be
+enabled again. Applying a plan and `bravia-maxx restore` arrive in the next version; for now
+`debloat` only shows the plan.
 
 ## Format
 
@@ -33,10 +34,14 @@ reason.ru = "Samba TV: распознаёт изображение на экра
   disabled with `--include-caution`.
 - **reason:** the user reads it before accepting, so say what the app does in plain words.
   English is required; Spanish and Russian are shown when present, English otherwise.
-- **launcher** apps are never disabled while they are the home screen, or when no other home
-  screen is in use, so the TV always keeps one.
+- **launcher** is only for known home screens. They are never disabled while they are the home
+  screen, or unless another launcher (installed by the user, or a known one) is in use, so the
+  TV always keeps one. Mark them `caution`.
+- Some packages can never be listed (System UI, Settings, Google Play services, content
+  providers, the setup wizard...): disabling them could leave the TV unusable.
 
-Unknown fields, invalid package names, empty reasons and duplicate packages are rejected.
+Unknown fields, invalid package names, empty or very long reasons, control characters and
+duplicate packages are rejected.
 
 ## Adding your model
 
@@ -55,6 +60,7 @@ Unknown fields, invalid package names, empty reasons and duplicate packages are 
    bravia-maxx debloat --dry-run --profile my-model.toml
    ```
 
-4. Disable the apps on your TV and use it for a few days: Netflix, YouTube, live TV, inputs,
+4. Disable the apps on your TV (with `bravia-maxx debloat` from the next version, or
+   `adb shell pm disable-user --user 0 <package>`) and use it for a few days: Netflix, YouTube, live TV, inputs,
    the remote's buttons, software updates. Then open a pull request with the profile and the
    models you tested it on.

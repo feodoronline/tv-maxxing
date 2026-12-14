@@ -73,7 +73,10 @@ pub fn open(lang: Lang, args: &TvArgs) -> Result<Session> {
     if profiles.forced_mismatch {
         eprintln!(
             "{}",
-            lang.profile_mismatch(info.product.as_deref().unwrap_or("-"))
+            lang.profile_mismatch(
+                info.product.as_deref().unwrap_or("-"),
+                info.android.as_deref().unwrap_or("-")
+            )
         );
     }
     Ok(Session { tv, info, profiles })

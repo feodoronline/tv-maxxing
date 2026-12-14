@@ -75,7 +75,11 @@ pub fn render(
     all: bool,
 ) -> String {
     let t = lang.texts();
-    let mut out = format!("{who} · {}: {}\n", t.label_profile, lang.profile_desc(profiles));
+    let mut out = format!(
+        "{who} · {}: {}\n",
+        t.label_profile,
+        lang.profile_desc(profiles)
+    );
     if profiles.model.is_none() {
         let _ = writeln!(out, "{}", t.no_model_profile);
     }

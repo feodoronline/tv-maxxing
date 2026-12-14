@@ -131,7 +131,7 @@ impl Lang {
             (Lang::En, Bloat) => "bloat",
             (Lang::Es, Tracking) => "rastreo",
             (Lang::Es, Ads) => "anuncios",
-            (Lang::Es, Bloat) => "innecesaria",
+            (Lang::Es, Bloat) => "innecesarias",
             (Lang::Ru, Tracking) => "слежка",
             (Lang::Ru, Ads) => "реклама",
             (Lang::Ru, Bloat) => "ненужное",
@@ -158,16 +158,16 @@ impl Lang {
         }
     }
 
-    pub fn profile_mismatch(self, product: &str) -> String {
+    pub fn profile_mismatch(self, product: &str, android: &str) -> String {
         match self {
             Lang::En => format!(
-                "Note: the profile file does not list this TV's product ({product}); it is used because you asked for it."
+                "Note: the profile file does not match this TV (product {product}, Android {android}); it is used because you asked for it."
             ),
             Lang::Es => format!(
-                "Aviso: el archivo de perfil no incluye el producto de esta TV ({product}); se usa porque lo has pedido."
+                "Aviso: el archivo de perfil no corresponde a esta TV (producto {product}, Android {android}); se usa porque lo has pedido."
             ),
             Lang::Ru => format!(
-                "Внимание: в файле профиля нет продукта этого телевизора ({product}); он используется, потому что вы его указали."
+                "Внимание: файл профиля не подходит для этого телевизора (продукт {product}, Android {android}); он используется, потому что вы его указали."
             ),
         }
     }
@@ -202,12 +202,12 @@ impl Lang {
 
     pub fn not_installed_count(self, n: usize) -> String {
         match (self, n) {
-            (Lang::En, 1) => "(1 app of the profile is not installed on this TV)".into(),
-            (Lang::En, _) => format!("({n} apps of the profile are not installed on this TV)"),
+            (Lang::En, 1) => "(1 app in the profile is not installed on this TV)".into(),
+            (Lang::En, _) => format!("({n} apps in the profile are not installed on this TV)"),
             (Lang::Es, 1) => "(1 app del perfil no está instalada en esta TV)".into(),
             (Lang::Es, _) => format!("({n} apps del perfil no están instaladas en esta TV)"),
             (Lang::Ru, _) => {
-                format!("(не установлено на этом телевизоре приложений из профиля: {n})")
+                format!("(приложений из профиля, которых нет на этом телевизоре: {n})")
             }
         }
     }
@@ -429,6 +429,8 @@ pub struct Texts {
     pub plan_kept: &'static str,
     pub plan_nothing: &'static str,
     pub plan_preview_only: &'static str,
+    pub plan_none: &'static str,
+    pub err_read_apps: &'static str,
     // Output
     pub error: &'static str,
     pub scan_failed: &'static str,
@@ -522,8 +524,10 @@ const EN: Texts = Texts {
     plan_disable: "To disable",
     plan_caution: "Not included because they need care (add --include-caution):",
     plan_kept: "Kept so the TV keeps a home screen (set another launcher as home first):",
-    plan_nothing: "Nothing to disable: every app of the profile is already disabled or not installed.",
+    plan_nothing: "Nothing to disable: every app in the profile is already disabled or not installed.",
     plan_preview_only: "Nothing was changed on the TV. This version only shows the plan; applying it comes in the next one.",
+    plan_none: "Nothing to disable.",
+    err_read_apps: "Could not read the list of apps from the TV",
     error: "Error",
     scan_failed: "Could not search the network",
     detail: "technical detail",
@@ -621,6 +625,8 @@ const ES: Texts = Texts {
     plan_kept: "Se mantienen para que la TV conserve una pantalla de inicio (pon antes otro launcher como inicio):",
     plan_nothing: "Nada que desactivar: todas las apps del perfil ya están desactivadas o no están instaladas.",
     plan_preview_only: "No se ha cambiado nada en la TV. Esta versión solo muestra el plan; aplicarlo llegará en la siguiente.",
+    plan_none: "Nada que desactivar.",
+    err_read_apps: "No se ha podido leer la lista de apps de la TV",
     error: "Error",
     scan_failed: "No se ha podido buscar en la red",
     detail: "detalle técnico",
@@ -697,13 +703,13 @@ const RU: Texts = Texts {
     dry_run: "Только показать план (в этой версии — всегда)",
     only: "Только эти категории через запятую: tracking, ads, bloat, launcher",
     categories_word: "КАТЕГОРИИ",
-    include_caution: "Включить и приложения с пометкой «осторожно»",
+    include_caution: "Добавить в план и приложения с пометкой «осторожно»",
     profile_help: "Использовать этот профиль модели (файл TOML) вместо встроенного",
     file_word: "ФАЙЛ",
     err_bad_profile: "Не удалось прочитать файл профиля",
     label_profile: "Профиль",
     label_tracking: "Слежка/реклама",
-    none_active: "ничего не активно",
+    none_active: "активных нет",
     state_enabled: "включено",
     state_disabled: "отключено",
     risk_safe: "безопасно",
@@ -716,10 +722,12 @@ const RU: Texts = Texts {
     yours: "установлено вами",
     no_model_profile: "Для этой модели ещё нет проверенного профиля: используются только приложения, безопасные для всех BRAVIA.",
     plan_disable: "Отключить",
-    plan_caution: "Не включены, так как требуют осторожности (добавьте --include-caution):",
+    plan_caution: "Не вошли в план, так как требуют осторожности (добавьте --include-caution):",
     plan_kept: "Оставлены, чтобы у телевизора был главный экран (сначала назначьте главным экраном другой лаунчер):",
     plan_nothing: "Отключать нечего: все приложения из профиля уже отключены или не установлены.",
     plan_preview_only: "На телевизоре ничего не изменено. Эта версия только показывает план; применить его можно будет в следующей.",
+    plan_none: "Отключать нечего.",
+    err_read_apps: "Не удалось прочитать список приложений телевизора",
     error: "Ошибка",
     scan_failed: "Не удалось выполнить поиск в сети",
     detail: "техническая информация",

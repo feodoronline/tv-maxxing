@@ -272,7 +272,11 @@ fn doctor(lang: Lang, args: &TvArgs) -> Result<()> {
 
 fn apps(lang: Lang, args: &TvArgs, all: bool) -> Result<()> {
     let s = session::open(lang, args)?;
-    let packages = s.info.packages.as_ref().context(lang.texts().err_connect)?;
+    let packages = s
+        .info
+        .packages
+        .as_ref()
+        .context(lang.texts().err_read_apps)?;
     let report = actions::apps::build(&s.tv, &s.profiles, packages);
     if args.json {
         println!("{}", serde_json::to_string_pretty(&report)?);
@@ -293,7 +297,11 @@ fn debloat(
     include_caution: bool,
 ) -> Result<()> {
     let s = session::open(lang, args)?;
-    let packages = s.info.packages.as_ref().context(lang.texts().err_connect)?;
+    let packages = s
+        .info
+        .packages
+        .as_ref()
+        .context(lang.texts().err_read_apps)?;
     let home = s.info.home_package.as_deref();
     let plan = profile::plan(&s.profiles.apps, packages, home, only, include_caution);
     if args.json {

@@ -85,7 +85,7 @@ bravia-maxx doctor [tv]           Modelo, Android y compilación, parche de segu
                                   almacenamiento, pantalla de inicio, animaciones y número de apps.
                                   No cambia nada. Desde C2 añade las apps de rastreo activas (necesita
                                   los perfiles) y desde C3 el consumo en reposo (lo mide `perf`).
-bravia-maxx apps [tv]             Todas las apps, con su categoría según el perfil
+bravia-maxx apps [tv]             Las apps del perfil con su estado y motivo; --all, todas
 bravia-maxx debloat [tv]          Muestra el plan, pide confirmación y lo aplica
        --dry-run                  Solo muestra el plan
        --only tracking,ads        Limita a algunas categorías
@@ -113,7 +113,7 @@ está aceptando y la comunidad pueda revisarlo:
 
 ```toml
 [match]
-product = ["BRAVIA_ATV3_4K_EU", "BRAVIA_ATV3_4K"]
+product = ["BRAVIA_ATV3_4K_EU"]
 android = ["9"]
 tested_on = ["KD-65AG8"]
 
@@ -134,8 +134,11 @@ comprueban que los perfiles integrados son válidos y no repiten apps; la CI (C4
 Guía para la comunidad: `docs/profiles.md`.
 
 Reglas del plan de `debloat`: nunca se desactiva la app que es ahora la pantalla de inicio, y una
-app `launcher` solo se desactiva si otra app (que no sea un launcher del perfil) es la pantalla de
-inicio y está activa. `atv3-4k` solo se aplica al producto probado (`BRAVIA_ATV3_4K_EU`); otras
+app `launcher` solo se desactiva si otro launcher (instalado por el usuario o conocido, no la
+pantalla de reserva de Android) es la pantalla de inicio y está activo. El launcher de Google va
+como `caution`. Hay una lista de paquetes que ningún perfil puede incluir (System UI, Ajustes,
+servicios de Google Play, proveedores de contenido, asistente de configuración...), y los textos de
+los perfiles no pueden llevar caracteres de control. `atv3-4k` solo se aplica al producto probado (`BRAVIA_ATV3_4K_EU`); otras
 regiones se añadirán cuando alguien las pruebe.
 
 ### Detalles técnicos

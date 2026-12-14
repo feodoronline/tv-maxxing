@@ -2,7 +2,7 @@
 #
 # Used for every TV. A model profile in models/ adds the apps of one family of models.
 # Apps that are not installed on a TV are skipped. Nothing is ever uninstalled: disabled apps
-# can be enabled again with `bravia-maxx restore`.
+# can be enabled again (with `bravia-maxx restore` from the next version, or `pm enable`).
 #
 # Format (see docs/profiles.md):
 #   package   Android package name
@@ -19,10 +19,10 @@ reason.ru = "Samba TV: распознаёт изображение на экра
 
 [[app]]
 package = "com.google.android.feedback"
-category = "tracking"
-reason.en = "Google Feedback: sends reports and diagnostics to Google."
-reason.es = "Google Feedback: envía informes y diagnósticos a Google."
-reason.ru = "Google Feedback: отправляет отчёты и диагностику в Google."
+category = "bloat"
+reason.en = "Google Feedback: sends crash and feedback reports to Google when you choose to. Not needed on a TV."
+reason.es = "Google Feedback: envía a Google informes de fallos y comentarios cuando tú lo eliges. No hace falta en una TV."
+reason.ru = "Google Feedback: отправляет в Google отчёты о сбоях и отзывы, когда вы сами это выбираете. На телевизоре не нужно."
 
 [[app]]
 package = "com.google.android.tv.bugreportsender"
@@ -34,9 +34,9 @@ reason.ru = "Отправляет отчёты об ошибках в Google."
 [[app]]
 package = "com.google.android.tvrecommendations"
 category = "ads"
-reason.en = "Fills the Google home screen with sponsored recommendations."
-reason.es = "Llena la pantalla de inicio de Google de recomendaciones patrocinadas."
-reason.ru = "Заполняет главный экран Google спонсорскими рекомендациями."
+reason.en = "Fills the Google home screen with sponsored recommendations. Some apps may also lose their recommendation rows."
+reason.es = "Llena la pantalla de inicio de Google de recomendaciones patrocinadas. Algunas apps pueden perder también sus filas de recomendaciones."
+reason.ru = "Заполняет главный экран Google спонсорскими рекомендациями. У некоторых приложений также могут пропасть ряды рекомендаций."
 
 [[app]]
 package = "com.sony.dtv.promos"
@@ -76,13 +76,15 @@ reason.ru = "Google Play Музыка: сервис закрыт в 2020 год�
 [[app]]
 package = "com.google.android.play.games"
 category = "bloat"
-reason.en = "Google Play Games: hardly used on a TV; it can be enabled again at any time."
-reason.es = "Google Play Juegos: apenas se usa en la TV; se puede volver a activar cuando quieras."
-reason.ru = "Google Play Игры: на телевизоре почти не нужны; их можно снова включить в любой момент."
+risk = "caution"
+reason.en = "Google Play Games: games that sign in with it may stop working or keep asking. Only disable it if you do not play games on the TV."
+reason.es = "Google Play Juegos: los juegos que inician sesión con él pueden dejar de funcionar o pedirlo una y otra vez. Desactívalo solo si no juegas en la TV."
+reason.ru = "Google Play Игры: игры, которые входят через них, могут перестать работать или постоянно просить вход. Отключайте, только если не играете на телевизоре."
 
 [[app]]
 package = "com.google.android.tvlauncher"
 category = "launcher"
-reason.en = "Google's home screen (Android TV Home). Only disabled when another home screen is in use."
-reason.es = "Pantalla de inicio de Google (Android TV Home). Solo se desactiva si se usa otra pantalla de inicio."
-reason.ru = "Главный экран Google (Android TV Home). Отключается, только если используется другой главный экран."
+risk = "caution"
+reason.en = "Google's home screen (Android TV Home). Only disabled while another launcher is in use; if you later remove that launcher, run restore first."
+reason.es = "Pantalla de inicio de Google (Android TV Home). Solo se desactiva si hay otro launcher en uso; si más adelante quitas ese launcher, ejecuta antes restore."
+reason.ru = "Главный экран Google (Android TV Home). Отключается, только если используется другой лаунчер; если потом удалите тот лаунчер, сначала выполните restore."

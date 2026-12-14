@@ -11,16 +11,18 @@ tested_on = ["KD-65AG8"]
 [[app]]
 package = "com.sony.dtv.da.service"
 category = "tracking"
-reason.en = "Sony service that collects data about how the TV is used."
-reason.es = "Servicio de Sony que recoge datos sobre cómo se usa la TV."
-reason.ru = "Служба Sony, которая собирает данные об использовании телевизора."
+risk = "caution"
+reason.en = "Sony remote support agent: lets Sony support connect to the TV and collects data about it (it has location access). Only needed if Sony support asks to connect."
+reason.es = "Agente de asistencia remota de Sony: permite que el soporte de Sony se conecte a la TV y recoge datos de ella (tiene acceso a la ubicación). Solo hace falta si el soporte de Sony pide conectarse."
+reason.ru = "Агент удалённой поддержки Sony: позволяет поддержке Sony подключаться к телевизору и собирает о нём данные (есть доступ к местоположению). Нужен, только если поддержка Sony попросит подключиться."
 
 [[app]]
 package = "com.qterics.da.product"
 category = "tracking"
-reason.en = "Qterics agent that collects device data for Sony."
-reason.es = "Agente de Qterics que recoge datos del aparato para Sony."
-reason.ru = "Агент Qterics, который собирает данные устройства для Sony."
+risk = "caution"
+reason.en = "Qterics Device Agent, part of Sony remote support: device data and remote diagnostics. Only needed if Sony support asks to connect."
+reason.es = "Qterics Device Agent, parte de la asistencia remota de Sony: datos del aparato y diagnóstico remoto. Solo hace falta si el soporte de Sony pide conectarse."
+reason.ru = "Qterics Device Agent, часть удалённой поддержки Sony: данные устройства и удалённая диагностика. Нужен, только если поддержка Sony попросит подключиться."
 
 [[app]]
 package = "com.sony.dtv.sonybugreportsys"
@@ -37,18 +39,11 @@ reason.es = "Sony Select: recomendaciones de apps promocionadas."
 reason.ru = "Sony Select: продвигаемые рекомендации приложений."
 
 [[app]]
-package = "com.sony.dtv.sonyselect.overlay"
-category = "ads"
-reason.en = "Shows Sony Select on screen."
-reason.es = "Muestra Sony Select en pantalla."
-reason.ru = "Показывает Sony Select на экране."
-
-[[app]]
 package = "com.sony.dtv.multiscreendemo"
 category = "bloat"
-reason.en = "Shop demo for several screens."
-reason.es = "Demostración para tiendas con varias pantallas."
-reason.ru = "Демо для магазинов с несколькими экранами."
+reason.en = "Shop demo that plays on several TVs at once."
+reason.es = "Demostración para tiendas que se reproduce en varias TV a la vez."
+reason.ru = "Демо для магазинов, которое показывается сразу на нескольких телевизорах."
 
 [[app]]
 package = "com.sony.dtv.youview"
