@@ -49,6 +49,52 @@ impl Lang {
         }
     }
 
+    /// `who` is "name (ip)" or just the ip.
+    pub fn connecting(self, who: &str) -> String {
+        match self {
+            Lang::En => format!("Connecting to {who}..."),
+            Lang::Es => format!("Conectando con {who}..."),
+            Lang::Ru => format!("Подключение к {who}..."),
+        }
+    }
+
+    pub fn no_match(self, query: &str) -> String {
+        match self {
+            Lang::En => format!("No TV called \"{query}\" was found."),
+            Lang::Es => format!("No se ha encontrado ninguna TV llamada \"{query}\"."),
+            Lang::Ru => format!("Телевизор «{query}» не найден."),
+        }
+    }
+
+    pub fn free_of(self, free: &str, total: &str) -> String {
+        match self {
+            Lang::En => format!("{free} free of {total}"),
+            Lang::Es => format!("{free} libres de {total}"),
+            Lang::Ru => format!("свободно {free} из {total}"),
+        }
+    }
+
+    pub fn apps_summary(self, enabled: &str, disabled: &str, yours: &str) -> String {
+        match self {
+            Lang::En => format!("{enabled} enabled, {disabled} disabled, {yours} installed by you"),
+            Lang::Es => {
+                format!("{enabled} activadas, {disabled} desactivadas, {yours} instaladas por ti")
+            }
+            Lang::Ru => {
+                format!("включено: {enabled}, отключено: {disabled}, установлено вами: {yours}")
+            }
+        }
+    }
+
+    /// Decimal number with this language's separator: `0.5` / `0,5`.
+    pub fn decimal(self, value: f64, digits: usize) -> String {
+        let text = format!("{value:.digits$}");
+        match self {
+            Lang::En => text,
+            Lang::Es | Lang::Ru => text.replace('.', ","),
+        }
+    }
+
     /// Shown when no BRAVIA was found but other Android TVs were hidden.
     pub fn only_others_found(self, n: usize) -> String {
         match (self, n) {
@@ -182,6 +228,35 @@ pub struct Texts {
     pub seconds_word: &'static str,
     pub scan_all: &'static str,
     pub scan_json: &'static str,
+    pub arguments: &'static str,
+    pub doctor_about: &'static str,
+    pub doctor_long: &'static str,
+    pub doctor_tv: &'static str,
+    pub tv_word: &'static str,
+    pub system_adb: &'static str,
+    pub waiting_auth: &'static str,
+    pub err_adb_closed: &'static str,
+    pub err_not_authorized: &'static str,
+    pub err_no_system_adb: &'static str,
+    pub err_connect: &'static str,
+    pub err_timeout: &'static str,
+    pub several_tvs: &'static str,
+    pub tvs_found: &'static str,
+    pub label_model: &'static str,
+    pub label_android: &'static str,
+    pub label_patch: &'static str,
+    pub label_memory: &'static str,
+    pub label_storage: &'static str,
+    pub label_home: &'static str,
+    pub label_animations: &'static str,
+    pub label_apps: &'static str,
+    pub build_word: &'static str,
+    pub default_word: &'static str,
+    pub anim_window: &'static str,
+    pub anim_transition: &'static str,
+    pub anim_animator: &'static str,
+    pub gb: &'static str,
+    pub nothing_changed: &'static str,
     // Output
     pub error: &'static str,
     pub scan_failed: &'static str,
@@ -213,6 +288,35 @@ const EN: Texts = Texts {
     seconds_word: "SECONDS",
     scan_all: "Also list Android TVs that are not Sony BRAVIA",
     scan_json: "Print the result as JSON (the same in every language)",
+    arguments: "Arguments",
+    doctor_about: "Show a report of a TV (changes nothing)",
+    doctor_long: "Show a report of a TV: model, Android version, memory, storage, home screen, animations and apps.\n\nIt only reads; nothing is changed on the TV.",
+    doctor_tv: "Name or IP of the TV (not needed if there is only one BRAVIA)",
+    tv_word: "TV",
+    system_adb: "Use the adb program installed on this computer instead of the built-in connection",
+    waiting_auth: "The TV is asking to allow USB debugging. Accept it with the remote and tick\n\"Always allow from this computer\". Waiting...",
+    err_adb_closed: "ADB is closed on this TV.",
+    err_not_authorized: "The TV did not allow this computer. Run the command again and, when the TV asks,\naccept with the remote and tick \"Always allow from this computer\".",
+    err_no_system_adb: "--system-adb was given, but the adb program is not installed or not in PATH.",
+    err_connect: "Could not connect to the TV over ADB",
+    err_timeout: "The TV stopped responding.",
+    several_tvs: "There are several BRAVIA TVs on the network. Choose one by name or IP:",
+    tvs_found: "TVs found:",
+    label_model: "Model",
+    label_android: "Android",
+    label_patch: "Security patch",
+    label_memory: "Memory",
+    label_storage: "Storage",
+    label_home: "Home screen",
+    label_animations: "Animations",
+    label_apps: "Apps",
+    build_word: "build",
+    default_word: "default",
+    anim_window: "windows",
+    anim_transition: "transitions",
+    anim_animator: "animator",
+    gb: "GB",
+    nothing_changed: "Nothing was changed on the TV.",
     error: "Error",
     scan_failed: "Could not search the network",
     detail: "technical detail",
@@ -246,6 +350,35 @@ const ES: Texts = Texts {
     seconds_word: "SEGUNDOS",
     scan_all: "Muestra también los televisores con Android que no son Sony BRAVIA",
     scan_json: "Imprime el resultado en JSON (igual en todos los idiomas)",
+    arguments: "Argumentos",
+    doctor_about: "Muestra un informe de una TV (no cambia nada)",
+    doctor_long: "Muestra un informe de una TV: modelo, versión de Android, memoria, almacenamiento, pantalla de inicio, animaciones y apps.\n\nSolo lee; no cambia nada en la TV.",
+    doctor_tv: "Nombre o IP de la TV (no hace falta si solo hay una BRAVIA)",
+    tv_word: "TV",
+    system_adb: "Usa el programa adb instalado en este ordenador en vez de la conexión integrada",
+    waiting_auth: "La TV está pidiendo permiso para la depuración USB. Acéptalo con el mando y marca\n\"Permitir siempre desde este ordenador\". Esperando...",
+    err_adb_closed: "ADB está cerrado en esta TV.",
+    err_not_authorized: "La TV no ha dado permiso a este ordenador. Vuelve a ejecutar el comando y, cuando la TV\npregunte, acepta con el mando y marca \"Permitir siempre desde este ordenador\".",
+    err_no_system_adb: "Se ha pedido --system-adb, pero el programa adb no está instalado o no está en el PATH.",
+    err_connect: "No se ha podido conectar con la TV por ADB",
+    err_timeout: "La TV ha dejado de responder.",
+    several_tvs: "Hay varias BRAVIA en la red. Elige una por nombre o IP:",
+    tvs_found: "Televisores encontrados:",
+    label_model: "Modelo",
+    label_android: "Android",
+    label_patch: "Parche de seguridad",
+    label_memory: "Memoria",
+    label_storage: "Almacenamiento",
+    label_home: "Pantalla de inicio",
+    label_animations: "Animaciones",
+    label_apps: "Apps",
+    build_word: "compilación",
+    default_word: "por defecto",
+    anim_window: "ventanas",
+    anim_transition: "transiciones",
+    anim_animator: "animador",
+    gb: "GB",
+    nothing_changed: "No se ha cambiado nada en la TV.",
     error: "Error",
     scan_failed: "No se ha podido buscar en la red",
     detail: "detalle técnico",
@@ -281,6 +414,35 @@ const RU: Texts = Texts {
     seconds_word: "СЕКУНДЫ",
     scan_all: "Показать и другие телевизоры на Android TV, не только Sony BRAVIA",
     scan_json: "Вывести результат в формате JSON (одинаков для всех языков)",
+    arguments: "Аргументы",
+    doctor_about: "Показать отчёт о телевизоре (ничего не меняет)",
+    doctor_long: "Показать отчёт о телевизоре: модель, версия Android, память, хранилище, главный экран, анимации и приложения.\n\nТолько читает данные; на телевизоре ничего не меняется.",
+    doctor_tv: "Название или IP телевизора (не нужно, если BRAVIA в сети одна)",
+    tv_word: "ТВ",
+    system_adb: "Использовать программу adb, установленную на компьютере, вместо встроенного подключения",
+    waiting_auth: "Телевизор запрашивает разрешение на отладку по USB. Подтвердите пультом и отметьте\n«Всегда разрешать отладку с этого компьютера». Ожидание...",
+    err_adb_closed: "На этом телевизоре ADB закрыт.",
+    err_not_authorized: "Телевизор не разрешил подключение этого компьютера. Запустите команду ещё раз и, когда\nтелевизор спросит, подтвердите пультом и отметьте «Всегда разрешать отладку с этого компьютера».",
+    err_no_system_adb: "Указан --system-adb, но программа adb не установлена или её нет в PATH.",
+    err_connect: "Не удалось подключиться к телевизору по ADB",
+    err_timeout: "Телевизор перестал отвечать.",
+    several_tvs: "В сети несколько телевизоров BRAVIA. Укажите нужный по названию или IP:",
+    tvs_found: "Найденные телевизоры:",
+    label_model: "Модель",
+    label_android: "Android",
+    label_patch: "Патч безопасности",
+    label_memory: "Память",
+    label_storage: "Хранилище",
+    label_home: "Главный экран",
+    label_animations: "Анимации",
+    label_apps: "Приложения",
+    build_word: "сборка",
+    default_word: "по умолчанию",
+    anim_window: "окна",
+    anim_transition: "переходы",
+    anim_animator: "аниматор",
+    gb: "ГБ",
+    nothing_changed: "На телевизоре ничего не изменено.",
     error: "Ошибка",
     scan_failed: "Не удалось выполнить поиск в сети",
     detail: "техническая информация",

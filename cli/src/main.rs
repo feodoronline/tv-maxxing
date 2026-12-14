@@ -1,11 +1,18 @@
+mod adb;
+mod device;
 mod discovery;
 mod i18n;
+mod report;
+mod target;
 
 use std::ffi::OsString;
+use std::net::IpAddr;
 use std::process::ExitCode;
+use std::sync::mpsc;
+use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use clap::{ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand};
 
 use i18n::Lang;
@@ -41,7 +48,19 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    Doctor {
+        tv: Option<String>,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        system_adb: bool,
+    },
 }
+
+/// How long `doctor` and the other commands listen for TVs when none is named by IP.
+const FIND_WAIT: Duration = Duration::from_secs(4);
+/// Reading the TV takes about a second; this only catches a TV that stops answering.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Puts the help texts of `lang` into the clap command.
 fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
@@ -49,6 +68,10 @@ fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
     let leaf = format!(
         "{{about-with-newline}}\n{}: {{usage}}\n\n{}:\n{{options}}\n",
         t.usage, t.options
+    );
+    let leaf_with_args = format!(
+        "{{about-with-newline}}\n{}: {{usage}}\n\n{}:\n{{positionals}}\n\n{}:\n{{options}}\n",
+        t.usage, t.arguments, t.options
     );
     let root = format!(
         "{{about-with-newline}}\n{}: {{usage}}\n\n{}:\n{{subcommands}}\n\n{}:\n{{options}}\n",
@@ -76,6 +99,18 @@ fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
                 .mut_arg("all", |a| a.help(t.scan_all))
                 .mut_arg("json", |a| a.help(t.scan_json))
         })
+        .mut_subcommand("doctor", |s| {
+            s.about(t.doctor_about)
+                .long_about(t.doctor_long)
+                .help_template(leaf_with_args)
+                .override_usage(format!(
+                    "bravia-maxx doctor [{}] [{}]",
+                    t.options_word, t.tv_word
+                ))
+                .mut_arg("tv", |a| a.help(t.doctor_tv).value_name(t.tv_word))
+                .mut_arg("json", |a| a.help(t.scan_json))
+                .mut_arg("system_adb", |a| a.help(t.system_adb))
+        })
 }
 
 fn main() -> ExitCode {
@@ -87,6 +122,11 @@ fn main() -> ExitCode {
 
     let result = match cli.command {
         Command::Scan { wait, all, json } => scan(lang, wait, all, json),
+        Command::Doctor {
+            tv,
+            json,
+            system_adb,
+        } => doctor(lang, tv.as_deref(), json, system_adb),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -163,6 +203,91 @@ fn scan(lang: Lang, wait: u64, all: bool, json: bool) -> Result<()> {
         println!("\n{}", t.hint_open);
     }
     Ok(())
+}
+
+fn doctor(lang: Lang, query: Option<&str>, json: bool, system_adb: bool) -> Result<()> {
+    let t = lang.texts();
+    let tv = find_tv(lang, query)?;
+    let (label, ip) = (report::tv_label(&tv), tv.ip.to_string());
+    let who = if label == ip {
+        ip
+    } else {
+        format!("{label} ({ip})")
+    };
+    eprintln!("{}", lang.connecting(&who));
+
+    let shell = adb::connect(tv.ip, system_adb, &|| eprintln!("{}", t.waiting_auth))
+        .map_err(|e| connect_error(lang, e))?;
+    let info = with_timeout(READ_TIMEOUT, move || device::collect(shell.as_ref()))
+        .ok_or_else(|| anyhow!(t.err_timeout))?
+        .context(t.err_connect)?;
+
+    if json {
+        let report = report::Report {
+            tv: &tv,
+            device: &info,
+        };
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!("{}", report::render(lang, &tv, &info));
+    }
+    Ok(())
+}
+
+/// The TV a command acts on: the IP given, the TV with the name given, or the only BRAVIA.
+fn find_tv(lang: Lang, query: Option<&str>) -> Result<discovery::Tv> {
+    let t = lang.texts();
+    if let Some(ip) = query.and_then(|q| q.trim().parse::<IpAddr>().ok()) {
+        return Ok(discovery::probe_ip(ip));
+    }
+    eprintln!("{}", lang.searching(FIND_WAIT.as_secs()));
+    let tvs = discovery::scan(FIND_WAIT).context(t.scan_failed)?;
+    match target::choose(query, tvs) {
+        target::Choice::One(tv) => Ok(*tv),
+        target::Choice::NoneFound => bail!(t.none_bravia),
+        target::Choice::Several(tvs) => bail!("{}\n{}", t.several_tvs, tv_list(&tvs)),
+        target::Choice::NoMatch(tvs) => {
+            let wanted = discovery::clean(query.unwrap_or_default());
+            if tvs.is_empty() {
+                bail!(lang.no_match(&wanted))
+            }
+            bail!(
+                "{}\n{}\n{}",
+                lang.no_match(&wanted),
+                t.tvs_found,
+                tv_list(&tvs)
+            )
+        }
+    }
+}
+
+fn tv_list(tvs: &[discovery::Tv]) -> String {
+    tvs.iter()
+        .map(|tv| format!("  {:<24} {}", cell(&report::tv_label(tv), 24), tv.ip))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn connect_error(lang: Lang, e: adb::ConnectError) -> anyhow::Error {
+    let t = lang.texts();
+    match e {
+        adb::ConnectError::PortClosed => anyhow!("{}\n\n{}", t.err_adb_closed, t.hint_closed),
+        adb::ConnectError::NotAuthorized => anyhow!(t.err_not_authorized),
+        adb::ConnectError::NoSystemAdb => anyhow!(t.err_no_system_adb),
+        adb::ConnectError::Failed(e) => e.context(t.err_connect),
+    }
+}
+
+/// Runs `f` on another thread and gives up after `limit` (the thread is left behind).
+fn with_timeout<T: Send + 'static>(
+    limit: Duration,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(limit).ok()
 }
 
 /// Fits a value into a table column, marking it with "…" when it is cut.

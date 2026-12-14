@@ -7,6 +7,9 @@
 //!      authentication and confirms the exact model.
 //!    - TCP port 5555, which is open when "USB debugging" (network ADB) is enabled.
 //!
+//! A TV with several addresses (cable and Wi-Fi) is listed once: Chromecast built-in announces
+//! the same device id (`id` in its TXT record) on all of them.
+//!
 //! mDNS answers can come from any device on the LAN, so everything they contain is untrusted:
 //! only private/link-local IPv4 addresses are probed, at most `MAX_HOSTS` of them, HTTP redirects
 //! are not followed, and all text is passed through [`clean`].
@@ -22,7 +25,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 const SERVICES: [&str; 2] = ["_androidtvremote2._tcp.local.", "_googlecast._tcp.local."];
-const ADB_PORT: u16 = 5555;
+const ADB_PORT: u16 = crate::adb::PORT;
 /// Upper bound on hosts probed per scan, so a hostile mDNS responder cannot make us spawn
 /// thousands of threads or connections.
 const MAX_HOSTS: usize = 64;
@@ -41,12 +44,19 @@ pub struct Tv {
     /// Port 5555 accepts TCP connections. The TV still has to authorize this computer
     /// the first time ADB connects.
     pub adb_open: bool,
+    /// Other addresses of the same TV.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_ips: Vec<IpAddr>,
+    /// Chromecast device id, only used to merge the addresses of one TV.
+    #[serde(skip)]
+    cast_id: Option<String>,
 }
 
 #[derive(Default, Clone)]
 struct Sighting {
     name: Option<String>,
     cast_model: Option<String>,
+    cast_id: Option<String>,
 }
 
 /// Browses mDNS for `wait`, then probes every TV found.
@@ -62,12 +72,66 @@ pub fn scan(wait: Duration) -> Result<Vec<Tv>> {
         .collect();
 
     // If a probe thread panics, keep the TV in the list with what mDNS told us.
-    let mut tvs: Vec<Tv> = probes
+    let results = probes
         .into_iter()
         .map(|(handle, fallback)| handle.join().unwrap_or(fallback))
         .collect();
+    let mut tvs = merge_same_tv(results);
     tvs.sort_by_key(|tv| (!tv.is_bravia, tv.ip));
     Ok(tvs)
+}
+
+/// Checks a TV the user named by IP, without mDNS.
+pub fn probe_ip(ip: IpAddr) -> Tv {
+    probe(ip, Sighting::default())
+}
+
+/// One entry per TV: addresses with the same Chromecast id are merged. The main address is
+/// the one where ADB answers, so later commands connect there.
+fn merge_same_tv(tvs: Vec<Tv>) -> Vec<Tv> {
+    let mut out: Vec<Tv> = Vec::new();
+    for tv in tvs {
+        let same = tv
+            .cast_id
+            .as_ref()
+            .and_then(|id| out.iter_mut().find(|o| o.cast_id.as_ref() == Some(id)));
+        match same {
+            Some(existing) => existing.absorb(tv),
+            None => out.push(tv),
+        }
+    }
+    for tv in &mut out {
+        tv.other_ips.sort();
+    }
+    out
+}
+
+impl Tv {
+    #[cfg(test)]
+    pub fn sample(ip: IpAddr) -> Tv {
+        Tv {
+            ip,
+            name: None,
+            cast_model: None,
+            model: None,
+            is_bravia: true,
+            adb_open: true,
+            other_ips: Vec::new(),
+            cast_id: None,
+        }
+    }
+
+    fn absorb(&mut self, mut other: Tv) {
+        if other.adb_open && !self.adb_open {
+            std::mem::swap(self, &mut other);
+        }
+        self.other_ips.push(other.ip);
+        self.other_ips.append(&mut other.other_ips);
+        self.name = self.name.take().or(other.name);
+        self.model = self.model.take().or(other.model);
+        self.cast_model = self.cast_model.take().or(other.cast_model);
+        self.is_bravia |= other.is_bravia;
+    }
 }
 
 fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
@@ -108,6 +172,9 @@ fn browse(wait: Duration) -> Result<BTreeMap<IpAddr, Sighting>> {
                         if let Some(v) = info.get_property_val_str("md") {
                             entry.cast_model = Some(clean(v));
                         }
+                        if let Some(v) = info.get_property_val_str("id").filter(|v| !v.is_empty()) {
+                            entry.cast_id = Some(clean(v));
+                        }
                     } else if entry.name.is_none() {
                         entry.name = Some(clean(&instance_name(info.get_fullname())));
                     }
@@ -146,6 +213,8 @@ fn probe(ip: IpAddr, s: Sighting) -> Tv {
         model,
         is_bravia,
         adb_open: port_open(ip, ADB_PORT),
+        other_ips: Vec::new(),
+        cast_id: s.cast_id,
     }
 }
 
@@ -157,6 +226,8 @@ fn unprobed(ip: IpAddr, s: Sighting) -> Tv {
         cast_model: s.cast_model,
         model: None,
         adb_open: false,
+        other_ips: Vec::new(),
+        cast_id: s.cast_id,
     }
 }
 
@@ -165,7 +236,7 @@ fn is_bravia(sony_model: Option<&str>, cast_model: Option<&str>) -> bool {
 }
 
 /// Asks Sony's REST API for the model name. Returns `None` for non-Sony devices.
-fn sony_model(ip: IpAddr) -> Option<String> {
+pub fn sony_model(ip: IpAddr) -> Option<String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(PROBE_TIMEOUT))
         .max_redirects(0)
@@ -212,7 +283,7 @@ fn is_format_char(c: char) -> bool {
         '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 
-fn port_open(ip: IpAddr, port: u16) -> bool {
+pub fn port_open(ip: IpAddr, port: u16) -> bool {
     TcpStream::connect_timeout(&SocketAddr::new(ip, port), PROBE_TIMEOUT).is_ok()
 }
 
@@ -273,6 +344,42 @@ mod tests {
         assert_eq!(parse_sony_model(&soundbar), None);
         assert_eq!(parse_sony_model(&error), None);
         assert_eq!(parse_sony_model(&json!("nonsense")), None);
+    }
+
+    fn tv(ip: [u8; 4], id: Option<&str>, adb_open: bool) -> Tv {
+        let mut tv = Tv::sample(IpAddr::V4(Ipv4Addr::from(ip)));
+        tv.cast_id = id.map(String::from);
+        tv.adb_open = adb_open;
+        tv
+    }
+
+    #[test]
+    fn merges_addresses_of_the_same_tv() {
+        let mut wired = tv([192, 168, 1, 30], Some("abc"), false);
+        wired.name = Some("KD-65AG8".into());
+        let wifi = tv([192, 168, 1, 31], Some("abc"), true);
+        let other = tv([192, 168, 1, 40], Some("xyz"), true);
+        let unknown = tv([192, 168, 1, 50], None, false);
+        let unknown2 = tv([192, 168, 1, 51], None, false);
+
+        let merged = merge_same_tv(vec![wired, other, wifi, unknown, unknown2]);
+        assert_eq!(merged.len(), 4, "TVs without an id are never merged");
+        let first = &merged[0];
+        // The address with ADB open becomes the main one; the name is kept.
+        assert_eq!(first.ip.to_string(), "192.168.1.31");
+        assert_eq!(
+            first.other_ips,
+            vec![IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30))]
+        );
+        assert!(first.adb_open);
+        assert_eq!(first.name.as_deref(), Some("KD-65AG8"));
+        // The id never appears in --json.
+        assert!(!serde_json::to_string(first).unwrap().contains("abc"));
+        assert!(
+            !serde_json::to_string(&merged[1])
+                .unwrap()
+                .contains("other_ips")
+        );
     }
 
     #[test]
