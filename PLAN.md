@@ -43,6 +43,7 @@ TV_MAXXING/
 │       ├── backup.rs          Copia del estado antes de cada cambio
 │       ├── report.rs          Informe de `doctor`
 │       ├── target.rs          Elige la TV: por nombre, por IP o la única BRAVIA de la red
+│       ├── known.rs           TVs ya conectadas (confirmación la primera vez)
 │       └── actions/
 │           ├── debloat.rs     Desactivar/reactivar apps según el perfil
 │           ├── perf.rs        Animaciones, procesos en segundo plano, medición de fps y memoria
@@ -129,10 +130,16 @@ Categorías: `tracking`, `ads`, `bloat`, `launcher`. Riesgo: `safe` (por defecto
 ### Detalles técnicos
 
 - **ADB nativo** con la librería `adb_client`: el usuario no necesita instalar `adb` ni Java.
-  Si en el ordenador ya se usó `adb`, se reutiliza su clave (`~/.android/adbkey`), así que una TV
-  que ya confiaba en él no vuelve a preguntar. Si no, se genera una vez en `~/.config/bravia-maxx/`
-  (permisos 600) y la TV pide permiso solo la primera vez. Mientras la TV muestra el aviso,
+  Usa siempre una clave propia, generada una vez en `~/.config/bravia-maxx/` (permisos 600); la
+  TV pide permiso solo la primera vez. No reutiliza la de `adb` (`~/.android/adbkey`) a propósito:
+  el ADB por red de Android 9 no comprueba quién está al otro lado, así que un aparato de la red
+  que se hiciera pasar por la TV podría reenviar nuestra firma a otro dispositivo; con una clave
+  propia solo serviría en las TVs autorizadas para `bravia-maxx`. Mientras la TV muestra el aviso,
   `bravia-maxx` espera hasta 60 s.
+- **TVs conocidas:** la primera vez que un comando va a conectar con una TV encontrada en la red
+  (no escrita por IP), pide confirmación, como SSH; después la recuerda en
+  `~/.config/bravia-maxx/known_tvs.json`. `--yes` se salta la pregunta. Solo se aceptan IPs IPv4
+  de la red local.
 - **Búsqueda:** mDNS (`_androidtvremote2._tcp`, `_googlecast._tcp`) y la API REST de Sony
   (`/sony/system`) para confirmar el modelo.
 - **Distribución:** binarios en GitHub Releases generados con `cargo-dist` (macOS arm64/x86_64,

@@ -39,6 +39,8 @@ pub enum ConnectError {
     PortClosed,
     /// The TV did not accept this computer (prompt rejected or not answered in time).
     NotAuthorized,
+    /// The port is open but nothing answers the ADB handshake.
+    NoAnswer,
     /// `--system-adb` was asked for, but there is no `adb` to run.
     NoSystemAdb,
     Failed(anyhow::Error),
@@ -66,99 +68,140 @@ pub fn connect(
 
 struct Native(ADBTcpDevice);
 
+/// Marks the end of a command's output, followed by its exit code. `adb_client` uses the legacy
+/// `shell:` service, which reports neither stderr nor the exit code, so we ask the shell for it.
+const RC_MARKER: &str = "__bravia_maxx_rc=";
+
 impl Shell for Native {
     fn run(&self, cmd: &str) -> Result<String> {
+        let wrapped = format!("{cmd}; __rc=$?; echo; echo {RC_MARKER}$__rc");
         let mut out = Vec::new();
-        let mut err = Vec::new();
-        let code = self.0.shell_command(cmd, Some(&mut out), Some(&mut err))?;
-        if let Some(code) = code.filter(|c| *c != 0) {
-            bail!(
+        self.0.shell_command(&wrapped, Some(&mut out), None)?;
+        let (output, code) = split_exit_code(&String::from_utf8_lossy(&out));
+        match code {
+            Some(0) => Ok(output),
+            Some(code) => bail!(
                 "`{cmd}` exited with {code}: {}",
-                discovery::clean(&String::from_utf8_lossy(&err))
-            );
+                discovery::clean(output.trim())
+            ),
+            None => bail!("`{cmd}` was cut off (no exit code)"),
         }
-        Ok(String::from_utf8_lossy(&out).into_owned())
     }
 }
 
-enum Attempt {
-    /// No answer in time: the TV is most likely waiting for the user.
-    Timeout,
-    Error(RustADBError),
+/// Splits the output of a wrapped command into what the command printed and its exit code.
+fn split_exit_code(text: &str) -> (String, Option<i32>) {
+    let Some(pos) = text.rfind(&format!("\n{RC_MARKER}")) else {
+        return (text.to_string(), None);
+    };
+    let code = text[pos + 1 + RC_MARKER.len()..].trim().parse().ok();
+    // The newline found with the marker is the one our `echo` printed, so what comes before it
+    // is exactly the command's output.
+    (text[..pos].to_string(), code)
+}
+
+/// How one handshake ended.
+#[derive(Debug)]
+enum Attempt<T> {
+    Connected(T),
+    /// The library gave up waiting after sending our public key: the TV is showing
+    /// "Allow USB debugging?" and the user has not answered yet.
+    PromptPending,
+    /// Our own deadline passed with no answer at all: the TV is not speaking ADB.
+    NoAnswer,
+    /// The TV closed the connection (what it does when the user rejects the prompt).
+    Closed,
+    Error(anyhow::Error),
 }
 
 fn connect_native(addr: SocketAddr, on_waiting: &dyn Fn()) -> Result<Box<dyn Shell>, ConnectError> {
     let key = key_path().map_err(ConnectError::Failed)?;
+    let device = wait_for_auth(|| handshake(addr, key.clone()), on_waiting, AUTH_WAIT)?;
+    Ok(Box::new(Native(device)))
+}
+
+/// Retries `attempt` while the TV waits for the user, up to `limit`.
+fn wait_for_auth<T>(
+    mut attempt: impl FnMut() -> Attempt<T>,
+    on_waiting: &dyn Fn(),
+    limit: Duration,
+) -> Result<T, ConnectError> {
     let start = Instant::now();
     let mut waiting = false;
     loop {
-        match handshake(addr, key.clone()) {
-            Ok(device) => return Ok(Box::new(Native(device))),
-            Err(Attempt::Timeout) if start.elapsed() < AUTH_WAIT => {
+        match attempt() {
+            Attempt::Connected(device) => return Ok(device),
+            Attempt::PromptPending if start.elapsed() < limit => {
                 if !waiting {
                     on_waiting();
                     waiting = true;
                 }
             }
-            Err(Attempt::Timeout) => return Err(ConnectError::NotAuthorized),
-            // After the prompt was shown, a closed connection means the user said no.
-            Err(Attempt::Error(_)) if waiting => return Err(ConnectError::NotAuthorized),
-            Err(Attempt::Error(e)) => {
-                return Err(ConnectError::Failed(
-                    anyhow!(e).context("ADB handshake failed"),
-                ));
+            Attempt::PromptPending => return Err(ConnectError::NotAuthorized),
+            Attempt::Closed if waiting => return Err(ConnectError::NotAuthorized),
+            Attempt::Closed => {
+                return Err(ConnectError::Failed(anyhow!(
+                    "the TV closed the ADB connection"
+                )));
+            }
+            Attempt::NoAnswer => return Err(ConnectError::NoAnswer),
+            Attempt::Error(e) => {
+                return Err(ConnectError::Failed(e.context("ADB handshake failed")));
             }
         }
     }
 }
 
-fn handshake(addr: SocketAddr, key: PathBuf) -> Result<ADBTcpDevice, Attempt> {
+fn handshake(addr: SocketAddr, key: PathBuf) -> Attempt<ADBTcpDevice> {
     let (tx, rx) = mpsc::channel();
     // On timeout the thread is left behind; it ends when the TV closes the socket or we exit.
     thread::spawn(move || {
         let _ = tx.send(ADBTcpDevice::new_with_custom_private_key(addr, key));
     });
     match rx.recv_timeout(HANDSHAKE_TIMEOUT) {
-        Ok(Ok(device)) => Ok(device),
-        Ok(Err(e)) if is_timeout(&e) => Err(Attempt::Timeout),
-        Ok(Err(e)) => Err(Attempt::Error(e)),
-        Err(_) => Err(Attempt::Timeout),
+        Ok(Ok(device)) => Attempt::Connected(device),
+        Ok(Err(e)) => classify(e),
+        Err(_) => Attempt::NoAnswer,
     }
 }
 
-fn is_timeout(e: &RustADBError) -> bool {
-    matches!(e, RustADBError::IOError(io)
-        if matches!(io.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock))
+fn classify(e: RustADBError) -> Attempt<ADBTcpDevice> {
+    use std::io::ErrorKind::{
+        BrokenPipe, ConnectionAborted, ConnectionReset, TimedOut, UnexpectedEof, WouldBlock,
+    };
+    match &e {
+        // The only read with a timeout in the library is the one after sending our key.
+        RustADBError::IOError(io) if matches!(io.kind(), TimedOut | WouldBlock) => {
+            Attempt::PromptPending
+        }
+        RustADBError::IOError(io)
+            if matches!(
+                io.kind(),
+                ConnectionReset | ConnectionAborted | UnexpectedEof | BrokenPipe
+            ) =>
+        {
+            Attempt::Closed
+        }
+        _ => Attempt::Error(e.into()),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Key
 
-/// The RSA key that identifies this computer to the TV.
+/// The RSA key that identifies this computer to the TV: always our own, created once in
+/// [`config_dir`], so the TV asks only the first time.
 ///
-/// If `adb` was ever used here, its key is reused, so a TV that already trusts this computer
-/// does not ask again. Otherwise a key of our own is created once and kept, so the TV asks
-/// only the first time.
+/// It is deliberately not `adb`'s key (`~/.android/adbkey`): plain ADB over TCP does not
+/// authenticate the TV, so a device on the LAN posing as a TV could relay our signature to
+/// another device. With a key of our own that can only reach TVs the user authorized for
+/// bravia-maxx, never the user's other devices.
 fn key_path() -> Result<PathBuf> {
-    if let Some(existing) = adb_key_candidates().into_iter().find(|p| p.is_file()) {
-        return Ok(existing);
-    }
     let own = config_dir()?.join("adbkey");
     if !own.is_file() {
         create_key(&own).with_context(|| format!("could not create {}", own.display()))?;
     }
     Ok(own)
-}
-
-fn adb_key_candidates() -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    if let Some(dir) = std::env::var_os("ANDROID_USER_HOME").filter(|d| !d.is_empty()) {
-        paths.push(PathBuf::from(dir).join("adbkey"));
-    }
-    if let Some(home) = std::env::home_dir() {
-        paths.push(home.join(".android").join("adbkey"));
-    }
-    paths
 }
 
 /// `~/.config/bravia-maxx` (or `$XDG_CONFIG_HOME`), `%APPDATA%\bravia-maxx` on Windows.
@@ -209,35 +252,71 @@ struct SystemAdb {
 impl SystemAdb {
     fn connect(addr: SocketAddr, on_waiting: &dyn Fn()) -> Result<Box<dyn Shell>, ConnectError> {
         let serial = addr.to_string();
-        match adb(&["connect", &serial]) {
+        let connect_output = match adb(&["connect", &serial]) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Err(ConnectError::NoSystemAdb);
             }
             Err(e) => return Err(ConnectError::Failed(e.into())),
-            Ok(_) => {}
-        }
+            Ok(out) => format!("{}{}", out.stdout, out.stderr),
+        };
         let start = Instant::now();
         let mut waiting = false;
         loop {
             let state =
                 adb(&["-s", &serial, "get-state"]).map_err(|e| ConnectError::Failed(e.into()))?;
             let text = format!("{}{}", state.stdout, state.stderr);
-            if state.stdout.trim() == "device" {
-                return Ok(Box::new(SystemAdb { serial }));
+            match system_state(&text) {
+                SystemState::Ready => return Ok(Box::new(SystemAdb { serial })),
+                SystemState::Unauthorized if start.elapsed() < AUTH_WAIT => {
+                    if !waiting {
+                        on_waiting();
+                        waiting = true;
+                    }
+                }
+                SystemState::Unauthorized => return Err(ConnectError::NotAuthorized),
+                SystemState::Transitional if start.elapsed() < TRANSITION_WAIT => {}
+                SystemState::Transitional | SystemState::Other => {
+                    return Err(if waiting {
+                        ConnectError::NotAuthorized
+                    } else {
+                        ConnectError::Failed(anyhow!(
+                            "adb connect: {} / get-state: {}",
+                            discovery::clean(connect_output.trim()),
+                            discovery::clean(text.trim())
+                        ))
+                    });
+                }
             }
-            if !text.contains("unauthorized") || start.elapsed() > AUTH_WAIT {
-                return Err(if waiting {
-                    ConnectError::NotAuthorized
-                } else {
-                    ConnectError::Failed(anyhow!("adb: {}", discovery::clean(text.trim())))
-                });
-            }
-            if !waiting {
-                on_waiting();
-                waiting = true;
-            }
-            thread::sleep(Duration::from_secs(2));
+            thread::sleep(Duration::from_secs(1));
         }
+    }
+}
+
+/// How long `adb` may report a passing state (offline, connecting...) before we give up.
+const TRANSITION_WAIT: Duration = Duration::from_secs(10);
+
+#[derive(Debug, PartialEq)]
+enum SystemState {
+    Ready,
+    Unauthorized,
+    /// `offline`, `connecting`, `authorizing`: adb is still setting up the connection.
+    Transitional,
+    Other,
+}
+
+fn system_state(get_state_output: &str) -> SystemState {
+    let text = get_state_output.trim();
+    if text == "device" {
+        SystemState::Ready
+    } else if text.contains("unauthorized") {
+        SystemState::Unauthorized
+    } else if ["offline", "connecting", "authorizing"]
+        .iter()
+        .any(|s| text.contains(s))
+    {
+        SystemState::Transitional
+    } else {
+        SystemState::Other
     }
 }
 
@@ -275,6 +354,107 @@ fn adb(args: &[&str]) -> std::io::Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_exit_code_from_output() {
+        let m = RC_MARKER;
+        assert_eq!(
+            split_exit_code(&format!("0.5\n0.5\n\n{m}0\n")),
+            ("0.5\n0.5\n".into(), Some(0))
+        );
+        // Output without a final newline.
+        assert_eq!(
+            split_exit_code(&format!("abc\n{m}0\n")),
+            ("abc".into(), Some(0))
+        );
+        assert_eq!(
+            split_exit_code(&format!("\n{m}0\n")),
+            (String::new(), Some(0))
+        );
+        assert_eq!(
+            split_exit_code(&format!("Error: unknown option\n\n{m}255\n")),
+            ("Error: unknown option\n".into(), Some(255))
+        );
+        // Cut off before the marker: no exit code.
+        assert_eq!(split_exit_code("package:a.b\npack").1, None);
+        // A marker printed by the command itself is not the last one.
+        let (out, code) = split_exit_code(&format!("x\n{m}7\ny\n\n{m}0\n"));
+        assert_eq!(
+            (out.as_str(), code),
+            (format!("x\n{m}7\ny\n").as_str(), Some(0))
+        );
+    }
+
+    /// Runs `wait_for_auth` over a scripted list of attempts; returns the outcome, how many
+    /// attempts were used and whether the user was told to look at the TV.
+    fn script(steps: Vec<Attempt<&'static str>>, limit: Duration) -> (String, usize, bool) {
+        use std::cell::Cell;
+        let mut steps = steps.into_iter();
+        let used = Cell::new(0);
+        let told = Cell::new(false);
+        let result = wait_for_auth(
+            || {
+                used.set(used.get() + 1);
+                steps.next().unwrap()
+            },
+            &|| told.set(true),
+            limit,
+        );
+        let outcome = match result {
+            Ok(v) => v.to_string(),
+            Err(e) => format!("{e:?}").split('(').next().unwrap().to_string(),
+        };
+        (outcome, used.get(), told.get())
+    }
+
+    #[test]
+    fn auth_state_machine() {
+        use Attempt::{Closed, Connected, NoAnswer, PromptPending};
+        let long = Duration::from_secs(60);
+        // Already trusted: one attempt, nothing shown.
+        assert_eq!(script(vec![Connected("tv")], long), ("tv".into(), 1, false));
+        // Prompt shown, user accepts later.
+        assert_eq!(
+            script(vec![PromptPending, PromptPending, Connected("tv")], long),
+            ("tv".into(), 3, true)
+        );
+        // Prompt shown, user rejects.
+        assert_eq!(
+            script(vec![PromptPending, Closed], long),
+            ("NotAuthorized".into(), 2, true)
+        );
+        // Closed before any prompt: not an authorization problem.
+        assert_eq!(script(vec![Closed], long), ("Failed".into(), 1, false));
+        // Silence is not a prompt.
+        assert_eq!(script(vec![NoAnswer], long), ("NoAnswer".into(), 1, false));
+        assert_eq!(
+            script(vec![PromptPending, NoAnswer], long),
+            ("NoAnswer".into(), 2, true)
+        );
+        // Nobody answers the prompt in time.
+        assert_eq!(
+            script(vec![PromptPending], Duration::ZERO),
+            ("NotAuthorized".into(), 1, false)
+        );
+    }
+
+    #[test]
+    fn system_adb_states() {
+        assert_eq!(system_state("device\n"), SystemState::Ready);
+        assert_eq!(
+            system_state("error: device unauthorized.\n"),
+            SystemState::Unauthorized
+        );
+        assert_eq!(system_state("offline"), SystemState::Transitional);
+        assert_eq!(
+            system_state("error: device still authorizing"),
+            SystemState::Transitional
+        );
+        assert_eq!(
+            system_state("error: device '1.2.3.4:5555' not found"),
+            SystemState::Other
+        );
+    }
 
     #[test]
     fn created_key_is_private_and_readable_by_adb_client() {

@@ -2,10 +2,12 @@ mod adb;
 mod device;
 mod discovery;
 mod i18n;
+mod known;
 mod report;
 mod target;
 
 use std::ffi::OsString;
+use std::io::{BufRead, IsTerminal};
 use std::net::IpAddr;
 use std::process::ExitCode;
 use std::sync::mpsc;
@@ -54,6 +56,8 @@ enum Command {
         json: bool,
         #[arg(long)]
         system_adb: bool,
+        #[arg(long, short)]
+        yes: bool,
     },
 }
 
@@ -110,6 +114,7 @@ fn localize(cmd: clap::Command, lang: Lang) -> clap::Command {
                 .mut_arg("tv", |a| a.help(t.doctor_tv).value_name(t.tv_word))
                 .mut_arg("json", |a| a.help(t.scan_json))
                 .mut_arg("system_adb", |a| a.help(t.system_adb))
+                .mut_arg("yes", |a| a.help(t.yes))
         })
 }
 
@@ -126,7 +131,8 @@ fn main() -> ExitCode {
             tv,
             json,
             system_adb,
-        } => doctor(lang, tv.as_deref(), json, system_adb),
+            yes,
+        } => doctor(lang, tv.as_deref(), json, system_adb, yes),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -205,19 +211,21 @@ fn scan(lang: Lang, wait: u64, all: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn doctor(lang: Lang, query: Option<&str>, json: bool, system_adb: bool) -> Result<()> {
+fn doctor(lang: Lang, query: Option<&str>, json: bool, system_adb: bool, yes: bool) -> Result<()> {
     let t = lang.texts();
-    let tv = find_tv(lang, query)?;
-    let (label, ip) = (report::tv_label(&tv), tv.ip.to_string());
-    let who = if label == ip {
-        ip
-    } else {
-        format!("{label} ({ip})")
-    };
-    eprintln!("{}", lang.connecting(&who));
+    let (tv, named_by_ip) = find_tv(lang, query, json)?;
+    let who = describe(&tv);
+    if !named_by_ip && !yes && !known::is_known(tv.ip) {
+        confirm_first_connection(lang, &who)?;
+    }
+    if !json {
+        eprintln!("{}", lang.connecting(&who));
+    }
 
     let shell = adb::connect(tv.ip, system_adb, &|| eprintln!("{}", t.waiting_auth))
         .map_err(|e| connect_error(lang, e))?;
+    // Not being able to save it only means the question comes again next time.
+    let _ = known::remember(tv.ip, tv.name.as_deref());
     let info = with_timeout(READ_TIMEOUT, move || device::collect(shell.as_ref()))
         .ok_or_else(|| anyhow!(t.err_timeout))?
         .context(t.err_connect)?;
@@ -234,16 +242,49 @@ fn doctor(lang: Lang, query: Option<&str>, json: bool, system_adb: bool) -> Resu
     Ok(())
 }
 
+/// "KD-65AG8 (192.168.1.30)", or just the address when the TV has no name.
+fn describe(tv: &discovery::Tv) -> String {
+    let (label, ip) = (report::tv_label(tv), tv.ip.to_string());
+    if label == ip {
+        ip
+    } else {
+        format!("{label} ({ip})")
+    }
+}
+
+/// Asks before connecting for the first time to a TV that was found on the network: anything
+/// on the LAN can answer mDNS as a "BRAVIA". Without a terminal to ask, it refuses.
+fn confirm_first_connection(lang: Lang, who: &str) -> Result<()> {
+    let t = lang.texts();
+    if !std::io::stdin().is_terminal() {
+        bail!(t.err_confirm_needed);
+    }
+    eprint!("{} ", lang.confirm_first(who));
+    let mut answer = String::new();
+    std::io::stdin().lock().read_line(&mut answer)?;
+    if i18n::is_yes(&answer) {
+        Ok(())
+    } else {
+        bail!(t.cancelled)
+    }
+}
+
 /// The TV a command acts on: the IP given, the TV with the name given, or the only BRAVIA.
-fn find_tv(lang: Lang, query: Option<&str>) -> Result<discovery::Tv> {
+/// The flag says whether the user gave the IP (then no confirmation is needed).
+fn find_tv(lang: Lang, query: Option<&str>, quiet: bool) -> Result<(discovery::Tv, bool)> {
     let t = lang.texts();
     if let Some(ip) = query.and_then(|q| q.trim().parse::<IpAddr>().ok()) {
-        return Ok(discovery::probe_ip(ip));
+        if !is_allowed_target(ip) {
+            bail!(t.err_bad_ip);
+        }
+        return Ok((discovery::probe_ip(ip), true));
     }
-    eprintln!("{}", lang.searching(FIND_WAIT.as_secs()));
+    if !quiet {
+        eprintln!("{}", lang.searching(FIND_WAIT.as_secs()));
+    }
     let tvs = discovery::scan(FIND_WAIT).context(t.scan_failed)?;
     match target::choose(query, tvs) {
-        target::Choice::One(tv) => Ok(*tv),
+        target::Choice::One(tv) => Ok((*tv, false)),
         target::Choice::NoneFound => bail!(t.none_bravia),
         target::Choice::Several(tvs) => bail!("{}\n{}", t.several_tvs, tv_list(&tvs)),
         target::Choice::NoMatch(tvs) => {
@@ -261,6 +302,14 @@ fn find_tv(lang: Lang, query: Option<&str>) -> Result<discovery::Tv> {
     }
 }
 
+/// Only IPv4 addresses of the local network (or this computer, for an emulator).
+fn is_allowed_target(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => discovery::is_local(v4) || v4.is_loopback(),
+        IpAddr::V6(_) => false,
+    }
+}
+
 fn tv_list(tvs: &[discovery::Tv]) -> String {
     tvs.iter()
         .map(|tv| format!("  {:<24} {}", cell(&report::tv_label(tv), 24), tv.ip))
@@ -274,6 +323,7 @@ fn connect_error(lang: Lang, e: adb::ConnectError) -> anyhow::Error {
         adb::ConnectError::PortClosed => anyhow!("{}\n\n{}", t.err_adb_closed, t.hint_closed),
         adb::ConnectError::NotAuthorized => anyhow!(t.err_not_authorized),
         adb::ConnectError::NoSystemAdb => anyhow!(t.err_no_system_adb),
+        adb::ConnectError::NoAnswer => anyhow!(t.err_no_answer),
         adb::ConnectError::Failed(e) => e.context(t.err_connect),
     }
 }
@@ -331,6 +381,22 @@ mod tests {
             assert!(help.contains(word), "{lang:?}: {help}");
             assert!(help.contains("--lang"), "{lang:?}: global --lang missing");
             assert!(help.contains(lang.texts().scan_json), "{lang:?}");
+        }
+    }
+
+    #[test]
+    fn only_local_ipv4_targets() {
+        for ok in [
+            "192.168.1.30",
+            "10.0.0.2",
+            "172.16.5.4",
+            "169.254.1.1",
+            "127.0.0.1",
+        ] {
+            assert!(is_allowed_target(ok.parse().unwrap()), "{ok}");
+        }
+        for bad in ["8.8.8.8", "1.1.1.1", "fe80::1", "fd00::1", "::1"] {
+            assert!(!is_allowed_target(bad.parse().unwrap()), "{bad}");
         }
     }
 

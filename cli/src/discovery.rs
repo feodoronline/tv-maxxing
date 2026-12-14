@@ -86,15 +86,20 @@ pub fn probe_ip(ip: IpAddr) -> Tv {
     probe(ip, Sighting::default())
 }
 
-/// One entry per TV: addresses with the same Chromecast id are merged. The main address is
-/// the one where ADB answers, so later commands connect there.
+/// One entry per TV: addresses with the same Chromecast id are merged, but only when they also
+/// announce the same name and model. The id is self-reported by whatever answers mDNS, so a
+/// merge never changes the main address (the first one) and never turns a non-BRAVIA into one.
 fn merge_same_tv(tvs: Vec<Tv>) -> Vec<Tv> {
     let mut out: Vec<Tv> = Vec::new();
     for tv in tvs {
-        let same = tv
-            .cast_id
-            .as_ref()
-            .and_then(|id| out.iter_mut().find(|o| o.cast_id.as_ref() == Some(id)));
+        let same = tv.cast_id.as_ref().and_then(|id| {
+            out.iter_mut().find(|o| {
+                o.cast_id.as_ref() == Some(id)
+                    && o.name == tv.name
+                    && o.cast_model == tv.cast_model
+                    && o.is_bravia == tv.is_bravia
+            })
+        });
         match same {
             Some(existing) => existing.absorb(tv),
             None => out.push(tv),
@@ -122,15 +127,8 @@ impl Tv {
     }
 
     fn absorb(&mut self, mut other: Tv) {
-        if other.adb_open && !self.adb_open {
-            std::mem::swap(self, &mut other);
-        }
         self.other_ips.push(other.ip);
         self.other_ips.append(&mut other.other_ips);
-        self.name = self.name.take().or(other.name);
-        self.model = self.model.take().or(other.model);
-        self.cast_model = self.cast_model.take().or(other.cast_model);
-        self.is_bravia |= other.is_bravia;
     }
 }
 
@@ -199,7 +197,7 @@ fn instance_name(fullname: &str) -> String {
 }
 
 /// Only addresses that can belong to a device on this network.
-fn is_local(ip: Ipv4Addr) -> bool {
+pub fn is_local(ip: Ipv4Addr) -> bool {
     ip.is_private() || ip.is_link_local()
 }
 
@@ -355,9 +353,12 @@ mod tests {
 
     #[test]
     fn merges_addresses_of_the_same_tv() {
-        let mut wired = tv([192, 168, 1, 30], Some("abc"), false);
-        wired.name = Some("KD-65AG8".into());
-        let wifi = tv([192, 168, 1, 31], Some("abc"), true);
+        let named = |mut t: Tv| {
+            t.name = Some("KD-65AG8".into());
+            t
+        };
+        let wired = named(tv([192, 168, 1, 30], Some("abc"), false));
+        let wifi = named(tv([192, 168, 1, 31], Some("abc"), true));
         let other = tv([192, 168, 1, 40], Some("xyz"), true);
         let unknown = tv([192, 168, 1, 50], None, false);
         let unknown2 = tv([192, 168, 1, 51], None, false);
@@ -365,14 +366,13 @@ mod tests {
         let merged = merge_same_tv(vec![wired, other, wifi, unknown, unknown2]);
         assert_eq!(merged.len(), 4, "TVs without an id are never merged");
         let first = &merged[0];
-        // The address with ADB open becomes the main one; the name is kept.
-        assert_eq!(first.ip.to_string(), "192.168.1.31");
+        // The first address stays the main one, even if another one has ADB open.
+        assert_eq!(first.ip.to_string(), "192.168.1.30");
         assert_eq!(
             first.other_ips,
-            vec![IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30))]
+            vec![IpAddr::V4(Ipv4Addr::new(192, 168, 1, 31))]
         );
-        assert!(first.adb_open);
-        assert_eq!(first.name.as_deref(), Some("KD-65AG8"));
+        assert!(!first.adb_open);
         // The id never appears in --json.
         assert!(!serde_json::to_string(first).unwrap().contains("abc"));
         assert!(
@@ -380,6 +380,18 @@ mod tests {
                 .unwrap()
                 .contains("other_ips")
         );
+    }
+
+    #[test]
+    fn spoofed_id_with_other_details_is_not_merged() {
+        let mut real = tv([192, 168, 1, 30], Some("abc"), true);
+        real.name = Some("KD-65AG8".into());
+        let mut fake = tv([192, 168, 1, 20], Some("abc"), true);
+        fake.name = Some("Evil".into());
+        let mut not_bravia = tv([192, 168, 1, 21], Some("abc"), true);
+        not_bravia.name = Some("KD-65AG8".into());
+        not_bravia.is_bravia = false;
+        assert_eq!(merge_same_tv(vec![real, fake, not_bravia]).len(), 3);
     }
 
     #[test]

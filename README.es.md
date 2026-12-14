@@ -51,5 +51,5 @@ cargo run --release -- scan --lang ru            # o elige: en, es, ru
 cargo run --release -- doctor                    # informe de la TV; no cambia nada
 ```
 
-`doctor` se conecta por ADB por su cuenta: no hace falta instalar `adb`. La primera vez, la TV
-pide permiso para este ordenador; marca "Permitir siempre desde este ordenador".
+`doctor` se conecta por ADB por su cuenta: no hace falta instalar `adb`. La primera vez te pide
+confirmar la TV, y la TV pide permiso para este ordenador; marca "Permitir siempre desde este ordenador".

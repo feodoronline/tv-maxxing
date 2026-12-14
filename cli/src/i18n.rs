@@ -58,6 +58,14 @@ impl Lang {
         }
     }
 
+    pub fn confirm_first(self, who: &str) -> String {
+        match self {
+            Lang::En => format!("First connection to {who}. Is this your TV? [y/N]"),
+            Lang::Es => format!("Primera conexión con {who}. ¿Es tu TV? [s/N]"),
+            Lang::Ru => format!("Первое подключение к {who}. Это ваш телевизор? [д/Н]"),
+        }
+    }
+
     pub fn no_match(self, query: &str) -> String {
         match self {
             Lang::En => format!("No TV called \"{query}\" was found."),
@@ -141,6 +149,14 @@ impl Lang {
             ),
         }
     }
+}
+
+/// A "yes" answer in any of the three languages.
+pub fn is_yes(answer: &str) -> bool {
+    matches!(
+        answer.trim().to_lowercase().as_str(),
+        "y" | "yes" | "s" | "si" | "sí" | "д" | "да"
+    )
 }
 
 /// `--lang` value parser: the same tags as everywhere else (`es`, `ES`, `es-MX`...).
@@ -257,6 +273,11 @@ pub struct Texts {
     pub anim_animator: &'static str,
     pub gb: &'static str,
     pub nothing_changed: &'static str,
+    pub yes: &'static str,
+    pub err_no_answer: &'static str,
+    pub err_bad_ip: &'static str,
+    pub err_confirm_needed: &'static str,
+    pub cancelled: &'static str,
     // Output
     pub error: &'static str,
     pub scan_failed: &'static str,
@@ -317,6 +338,11 @@ const EN: Texts = Texts {
     anim_animator: "animator",
     gb: "GB",
     nothing_changed: "Nothing was changed on the TV.",
+    yes: "Do not ask for confirmation",
+    err_no_answer: "The TV accepts connections on the ADB port but does not answer. Restart the TV and try again.",
+    err_bad_ip: "Use the local IPv4 address of the TV (like 192.168.1.30). bravia-maxx only connects to\ndevices on your local network.",
+    err_confirm_needed: "This would be the first connection to this TV. Run the command again with --yes,\nor give the TV's IP.",
+    cancelled: "Cancelled. Nothing was done.",
     error: "Error",
     scan_failed: "Could not search the network",
     detail: "technical detail",
@@ -379,6 +405,11 @@ const ES: Texts = Texts {
     anim_animator: "animador",
     gb: "GB",
     nothing_changed: "No se ha cambiado nada en la TV.",
+    yes: "No pide confirmación",
+    err_no_answer: "La TV acepta conexiones en el puerto de ADB pero no responde. Reinicia la TV y vuelve a intentarlo.",
+    err_bad_ip: "Usa la dirección IPv4 local de la TV (como 192.168.1.30). bravia-maxx solo se conecta a\naparatos de tu red local.",
+    err_confirm_needed: "Sería la primera conexión con esta TV. Vuelve a ejecutar el comando con --yes\no indica la IP de la TV.",
+    cancelled: "Cancelado. No se ha hecho nada.",
     error: "Error",
     scan_failed: "No se ha podido buscar en la red",
     detail: "detalle técnico",
@@ -443,6 +474,11 @@ const RU: Texts = Texts {
     anim_animator: "аниматор",
     gb: "ГБ",
     nothing_changed: "На телевизоре ничего не изменено.",
+    yes: "Не спрашивать подтверждение",
+    err_no_answer: "Телевизор принимает подключения на порту ADB, но не отвечает. Перезапустите телевизор и попробуйте снова.",
+    err_bad_ip: "Укажите локальный IPv4-адрес телевизора (например, 192.168.1.30). bravia-maxx подключается\nтолько к устройствам в вашей локальной сети.",
+    err_confirm_needed: "Это было бы первое подключение к этому телевизору. Запустите команду ещё раз с --yes\nили укажите IP телевизора.",
+    cancelled: "Отменено. Ничего не сделано.",
     error: "Ошибка",
     scan_failed: "Не удалось выполнить поиск в сети",
     detail: "техническая информация",
@@ -560,6 +596,16 @@ mod tests {
             let t = lang.texts();
             assert!(t.hint_closed.contains(t.adb_closed), "{lang:?}");
             assert!(t.hint_open.contains(t.adb_open), "{lang:?}");
+        }
+    }
+
+    #[test]
+    fn yes_in_three_languages() {
+        for a in ["y", "YES", " s ", "Sí", "si", "д", "Да"] {
+            assert!(is_yes(a), "{a}");
+        }
+        for a in ["", "n", "no", "нет", "yes please"] {
+            assert!(!is_yes(a), "{a}");
         }
     }
 
