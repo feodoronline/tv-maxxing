@@ -330,8 +330,20 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
    9 se prueba en la BRAVIA. Medido en el emulador con `tools/dev/deploy.sh --release --measure`
    (versión final firmada con la clave de depuración local): APK de 28 KB sin firmar y 38 KB
    firmado, arranque en frío de ~100–120 ms, 0 fotogramas en 10 s de reposo, 20 MB de memoria.
-   **Pendiente:** la misma medición en la BRAVIA (Android 9), cuando el usuario diga que nadie la
-   está usando; si no se hace antes, es lo primero de L3.
+   En la BRAVIA KD-65AG8 (Android 9, misma versión final), frente a Projectivy medido igual:
+
+   | | Maxx (esqueleto) | Projectivy |
+   |---|---|---|
+   | Arranque en frío (5 veces) | 190–1016 ms, mediana ~540 | 1333–1543 ms |
+   | Arranque en caliente (volver a Inicio) | ~230 ms | ~190 ms |
+   | Fotogramas en 10 s de reposo | 0 | ~550 (≈55 fps) |
+   | Memoria (PSS) | 28 MB | 57 MB |
+
+   El arranque en frío depende sobre todo de lo que tarda Android 9 en crear un proceso en esta TV
+   (el esqueleto apenas hace nada); el objetivo de < 400 ms se revisa en L5 con el diseño real.
+   **Aprendido:** en Android 9, instalar una segunda app que puede ser pantalla de inicio borra la
+   elegida y el botón Inicio pregunta cuál usar; `deploy.sh` vuelve a fijar la anterior, y
+   `bravia-maxx launcher install` (L5) tendrá que hacer lo mismo o fijar Maxx.
    **Aprendido:** en Android TV el launcher de Google tiene prioridad 2 en el filtro HOME, así que
    el botón Inicio lo sigue eligiendo aunque otro launcher tenga el rol HOME (Android 10+) o sea
    el preferido (Android 9). `bravia-maxx launcher install` (L5) tendrá que desactivarlo, y la

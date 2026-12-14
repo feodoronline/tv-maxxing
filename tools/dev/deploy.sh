@@ -62,19 +62,21 @@ current_home() {
 }
 
 # Android 10+ makes the home screen a role; Android 9 (the reference TV) uses the preferred activity.
+# With "quiet" it only records the choice and does not bring the home screen to the front.
 set_home() {
   if [ "$sdk" -ge 29 ]; then
     adb shell cmd role add-role-holder android.app.role.HOME "${1%%/*}" >/dev/null
   else
     adb shell cmd package set-home-activity "$1" >/dev/null
   fi
-  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null
+  [ "${2:-}" = quiet ] || adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null
 }
 
 saved_home="$STATE/$(echo "$ANDROID_SERIAL" | tr -c 'A-Za-z0-9.-' '_').previous-home"
 
 # --- actions ---------------------------------------------------------------------------------
 if [ $install = 1 ]; then
+  home_before=$(current_home)
   if [ "$VARIANT" = release ]; then
     (cd "$ROOT/launcher" && ./gradlew -q :app:assembleRelease)
     out="$ROOT/launcher/app/build/outputs/apk/release"
@@ -92,6 +94,15 @@ if [ $install = 1 ]; then
   # A debug and a release build are signed differently: replace rather than fail.
   adb install -r "$file" >/dev/null 2>&1 || { adb uninstall "$PKG" >/dev/null; adb install "$file" >/dev/null; }
   echo "installed $PKG ($VARIANT)"
+  # Android 9: a second app that can be the home screen clears the chosen one, and the Home
+  # button would then ask which to use. Put the chosen one back.
+  case "$home_before" in
+    ''|android/*|*ResolverActivity*) ;;
+    *) if [ "$(current_home)" != "$home_before" ]; then
+         set_home "$home_before" quiet
+         echo "home screen kept: $home_before"
+       fi ;;
+  esac
 fi
 
 if [ $home = 1 ]; then
