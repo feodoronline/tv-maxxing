@@ -1,9 +1,9 @@
 # TV_MAXXING
 
-**English** · [Español](https://github.com/feodoronline/TV_MAXXING/blob/main/README.es.md) · [Русский](https://github.com/feodoronline/TV_MAXXING/blob/main/README.ru.md)
+**English** · [Español](https://github.com/feodoronline/tv-maxxing/blob/main/README.es.md) · [Русский](https://github.com/feodoronline/tv-maxxing/blob/main/README.ru.md)
 
 Open-source tools to make a Sony BRAVIA Android TV clean, fast and good-looking
-(work in progress, see [PLAN.md](https://github.com/feodoronline/TV_MAXXING/blob/main/PLAN.md), in Spanish):
+(work in progress, see [PLAN.md](https://github.com/feodoronline/tv-maxxing/blob/main/PLAN.md), in Spanish):
 
 - **`bravia-maxx`**: a command-line tool that finds the TV, reversibly disables tracking, ads and
   useless apps, and undoes everything if needed. In English, Spanish and Russian.
@@ -18,26 +18,26 @@ Open-source tools to make a Sony BRAVIA Android TV clean, fast and good-looking
 - Its `--json` output is the same in every language, so any assistant or script can read it.
 - The skill, planned for v0.3, will be plain Markdown in the open `SKILL.md` format: Claude,
   Codex, Gemini, Cursor or any other assistant will be able to follow it, or you can paste it into a chat.
-- To work on this repository with an AI coding agent, its rules are in [AGENTS.md](https://github.com/feodoronline/TV_MAXXING/blob/main/AGENTS.md).
+- To work on this repository with an AI coding agent, its rules are in [AGENTS.md](https://github.com/feodoronline/tv-maxxing/blob/main/AGENTS.md).
 
 ## Install
 
 macOS and Linux:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/feodoronline/tv-maxxing/releases/latest/download/bravia-maxx-installer.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/feodoronline/TV_MAXXING/releases/latest/download/bravia-maxx-installer.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/feodoronline/tv-maxxing/releases/latest/download/bravia-maxx-installer.ps1 | iex"
 ```
 
-Or download the file for your system from [Releases](https://github.com/feodoronline/TV_MAXXING/releases), or build it with
-[Rust](https://rustup.rs): `cargo install --locked --git https://github.com/feodoronline/TV_MAXXING bravia-maxx`.
+Or download the file for your system from [Releases](https://github.com/feodoronline/tv-maxxing/releases), or build it with
+[Rust](https://rustup.rs): `cargo install --locked --git https://github.com/feodoronline/tv-maxxing bravia-maxx`.
 Every binary archive has a SHA-256 checksum and a GitHub attestation, to check it was built here:
-`gh attestation verify <file> --repo feodoronline/TV_MAXXING`.
+`gh attestation verify <file> --repo feodoronline/tv-maxxing`.
 
 ## Clean up a BRAVIA
 

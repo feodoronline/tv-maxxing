@@ -305,5 +305,5 @@ Orden de trabajo de v0.1:
 ## Decisiones pendientes
 
 - Nombre definitivo del launcher (provisional: Maxx Launcher, paquete `dev.tvmaxxing.launcher`).
-- Publicar en GitHub (`feodoronline/TV_MAXXING`) y crear la release v0.1.0: al terminar C4, con la
+- Publicar en GitHub (`feodoronline/tv-maxxing`) y crear la release v0.1.0: al terminar C4, con la
   confirmación del usuario. Publicar en crates.io (irreversible: una versión publicada no se borra).
