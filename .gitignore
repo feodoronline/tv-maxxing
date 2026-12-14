@@ -20,3 +20,6 @@ captures/
 
 # Rust
 target/
+
+# Design references (screenshots of other products): local only, never published
+design-refs/

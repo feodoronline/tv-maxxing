@@ -228,13 +228,24 @@ Referencia actual: Projectivy dibuja ~55 fps en reposo, usa ~40 % de un núcleo 
 - **`LayoutStore`**: orden y apps ocultas en un archivo pequeño.
 - Dependencias: solo `androidx.core` y `androidx.profileinstaller`.
 
-### Diseño (detalle en `docs/design.md`)
+### Diseño (se define en L1, detalle en `docs/design.md`)
 
-Pantalla de 960×540 dp:
+Primera idea, **pendiente de las referencias y del brief de L0**; no se programa nada visual hasta
+que el diseño de L1 esté aprobado:
 - **Mitad superior:** fondo grande de la app seleccionada, difuminado, con degradado oscuro hacia abajo; fundido de 250 ms al cambiar.
 - **Fila de apps:** tarjetas 16:9 de 176×99 dp, esquinas de 12 dp, cinco visibles. La seleccionada crece un 10 %, con sombra y un brillo diagonal.
 - **Reloj** arriba a la derecha en fuente fina. Nada más en pantalla.
 - **Colores:** fondo #0B0B0F, texto blanco al 90 %. **Fuente:** Inter (OFL) si el peso lo permite.
+
+Lo que se sabe de la TV de referencia (KD-65AG8, leído por ADB el 14-12-2026):
+- Pantalla 1920×1080 a densidad 320: el lienzo es de **960×540 dp**.
+- **30 apps de TV** instaladas: unas 15 de vídeo (Netflix, YouTube, Prime Video, Disney+, Apple TV,
+  Max, DAZN, Filmin, Mitele, TV3, Kartina, VK, HDRezka...) y el resto utilidades de Sony y del
+  sistema. Una sola fila no basta: hace falta distinguir favoritas y "todas las apps".
+- Público en tres idiomas (español, catalán y ruso en las apps; la interfaz, en/es/ru).
+- Entradas: sintonizador (TDT, cable, satélite) y 4 HDMI.
+- **Inspiración, no copia:** se toma la sensación de tvOS (calma, profundidad, foco claro), pero
+  sin recursos, iconos ni fuentes de Apple (SF Pro solo se puede usar en plataformas de Apple).
 
 ### Vista previa
 
@@ -297,6 +308,24 @@ Orden de trabajo de v0.1:
    capacidad: si un trabajo se cancela en cola, se relanza con `gh run rerun <id> --failed`; si
    pasa a menudo, `aarch64-apple-darwin` se puede compilar en `macos-15-intel`
    (`[dist.github-custom-runners]`).
+
+Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión como en v0.1:
+1. **L0 — Brief:** quién usa la TV y cómo (apps más usadas, TV en directo, HDMI, mando),
+   referencias visuales del usuario, alcance (qué entra en v0.2 y qué no) y nombre definitivo.
+   Resultado: `docs/design-brief.md`.
+2. **L1 — Diseño:** `docs/design.md` (rejilla, medidas en dp, tipografía, color, foco y
+   movimiento, estados, textos en/es/ru, modo edición) y maquetas a 1920×1080 de cada pantalla
+   para aprobarlas antes de programar. Nada de código Android hasta aprobarlo.
+3. **L2 — Esqueleto:** JDK y SDK de Android (las licencias las acepta el usuario), proyecto Gradle,
+   `MainActivity` como pantalla de inicio, lista de apps navegable con el mando sin diseño,
+   `tools/dev/deploy.sh`, emulador de Android TV, y primeras mediciones en la BRAVIA.
+4. **L3 — Pantalla de inicio:** el diseño de L1 con `HomeView` (Canvas), banners, fondo
+   difuminado, animaciones de foco y reloj; textos en tres idiomas.
+5. **L4 — Organizar:** modo edición (mover, ocultar), favoritas y "todas las apps", `LayoutStore`
+   y lo que el brief decida (entradas HDMI, TV en directo, ajustes).
+6. **L5 — Rendimiento e instalación:** objetivos de la tabla medidos en la BRAVIA;
+   `bravia-maxx launcher install` (instala el APK y lo pone como inicio, con copia y `restore`);
+   APK firmado en la release (la clave de firma la guarda el usuario, nunca el repo); v0.2.0.
 
 ## Git
 
