@@ -202,7 +202,7 @@ regiones se añadirán cuando alguien las pruebe.
 
 ## Maxx Launcher
 
-Launcher para Android TV con estética tipo Apple TV, escrito en Kotlin con vistas clásicas
+Launcher para Android TV (nombre decidido: Maxx Launcher, paquete `dev.tvmaxxing.launcher`), con estética tipo Apple TV, escrito en Kotlin con vistas clásicas
 de Android (sin Compose) y una única vista que dibuja toda la pantalla.
 
 ### Objetivos
@@ -337,6 +337,5 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
 
 ## Decisiones pendientes
 
-- Nombre definitivo del launcher (provisional: Maxx Launcher, paquete `dev.tvmaxxing.launcher`).
 - Publicar en crates.io (irreversible: una versión publicada no se borra; necesita la cuenta del
   usuario).

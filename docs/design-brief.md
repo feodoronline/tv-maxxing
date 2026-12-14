@@ -31,8 +31,9 @@ In:
   settings. At least: theme (light / dark / automatic), which apps are favourites and their
   order, hidden apps, clock (12/24 h, date on or off), background style, card style (banner or
   icon), text size, reduced motion, language (follow the TV or choose en/es/ru).
-- **Light theme by default, with a dark theme switch.** Proposed: "automatic" switches to dark
-  in the evening, because a near-white 65" screen is blinding in a dark room.
+- **Themes: light, dark and automatic; automatic by default.** Automatic is light by day and
+  dark in the evening, because a near-white 65" screen is blinding in a dark room.
+- **Background chosen in settings;** by default, the soft glow in the focused app's colour.
 - Clock (and date) in a corner.
 
 Out of v0.2: live TV and inputs, "continue watching" and any content from other apps, profiles,
@@ -77,9 +78,9 @@ What we do not take, or adapt:
   eyes. The thin style stays for large text only; small text gets a regular weight and a
   minimum size, both fixed in L1.
 
-## Open questions
+## Decisions (14-12-2026)
 
-1. **Name:** "Maxx Launcher" is provisional (package `dev.tvmaxxing.launcher`).
-2. **Default theme:** light always, or "automatic" (light by day, dark in the evening)?
-3. **Background:** the soft glow from the focused app's colour, a fixed gradient, or a choice in
-   settings?
+1. **Name:** Maxx Launcher (package `dev.tvmaxxing.launcher`).
+2. **Default theme:** automatic (light by day, dark in the evening); light and dark can be fixed
+   in settings.
+3. **Background:** chosen in settings; the glow from the focused app's colour by default.
