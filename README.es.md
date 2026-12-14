@@ -49,6 +49,8 @@ Acepta el aviso "Permitir depuración USB" en la TV. Para deshacerlo todo:
 cd cli && cargo run --release -- scan            # idioma del sistema
 cargo run --release -- scan --lang ru            # o elige: en, es, ru
 cargo run --release -- doctor                    # informe de la TV; no cambia nada
+cargo run --release -- apps                      # apps del perfil y su estado
+cargo run --release -- debloat --dry-run         # qué se desactivaría y por qué
 ```
 
 `doctor` se conecta por ADB por su cuenta: no hace falta instalar `adb`. La primera vez te pide

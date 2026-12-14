@@ -121,11 +121,22 @@ tested_on = ["KD-65AG8"]
 package = "tv.samba.ssm"
 category = "tracking"
 risk = "safe"
-reason = "Samba TV: reconoce lo que se ve en pantalla (ACR) para publicidad."
+reason.en = "Samba TV: recognises what is on screen (ACR) to target advertising."
+reason.es = "Samba TV: reconoce lo que se ve en pantalla (ACR) para dirigir publicidad."
+reason.ru = "Samba TV: распознаёт изображение на экране (ACR) для таргетированной рекламы."
 ```
 
 Categorías: `tracking`, `ads`, `bloat`, `launcher`. Riesgo: `safe` (por defecto) o `caution`
-(solo con `--include-caution`). La CI comprueba que cada perfil sea válido.
+(solo con `--include-caution`). El motivo lo lee el usuario antes de aceptar: inglés obligatorio,
+español y ruso opcionales (si faltan, se muestra en inglés). Los perfiles van dentro del programa
+(`include_str!`), y `--profile <archivo>` usa otro perfil de modelo para probarlo. Los tests
+comprueban que los perfiles integrados son válidos y no repiten apps; la CI (C4) los ejecutará.
+Guía para la comunidad: `docs/profiles.md`.
+
+Reglas del plan de `debloat`: nunca se desactiva la app que es ahora la pantalla de inicio, y una
+app `launcher` solo se desactiva si otra app (que no sea un launcher del perfil) es la pantalla de
+inicio y está activa. `atv3-4k` solo se aplica al producto probado (`BRAVIA_ATV3_4K_EU`); otras
+regiones se añadirán cuando alguien las pruebe.
 
 ### Detalles técnicos
 
@@ -237,9 +248,12 @@ Orden de trabajo de v0.1:
    sus direcciones por el identificador que anuncia Chromecast (`id`), que no necesita ADB ni
    permiso de la TV. (Se descartó `ro.serialno` porque obliga a conectar por ADB a cada TV durante
    `scan`, y eso puede hacer saltar el aviso de permiso en todas.)
-3. **C2:** formato de perfiles, `apps` y `debloat --dry-run`.
+3. **C2:** formato de perfiles, `apps` y `debloat --dry-run`; `doctor` muestra el perfil y las apps
+   de rastreo activas. En C2, `debloat` solo enseña el plan (con o sin `--dry-run`).
 4. **C3:** copias de seguridad, `debloat` real, `perf` y `restore`, probados en la KD-65AG8.
-5. **C4:** CI, `cargo-dist` y primera release.
+5. **C4:** CI, `cargo-dist` y primera release. Ojo: los perfiles se incluyen con
+   `include_str!("../../profiles/...")`, fuera del crate `cli/`; funciona para los binarios y
+   `cargo install --git`, pero para publicar en crates.io habrá que copiarlos dentro del crate.
 
 ## Git
 

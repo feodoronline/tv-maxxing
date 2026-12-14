@@ -49,6 +49,8 @@
 cd cli && cargo run --release -- scan            # язык системы
 cargo run --release -- scan --lang ru            # или выберите: en, es, ru
 cargo run --release -- doctor                    # отчёт о телевизоре; ничего не меняет
+cargo run --release -- apps                      # приложения из профиля и их состояние
+cargo run --release -- debloat --dry-run         # что будет отключено и почему
 ```
 
 `doctor` сам подключается по ADB: устанавливать `adb` не нужно. В первый раз программа попросит
