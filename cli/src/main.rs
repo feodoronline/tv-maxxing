@@ -78,7 +78,7 @@ enum Command {
         args: TvArgs,
         #[arg(long, default_value = "0.5", value_parser = parse_speed)]
         animations: changes::Scale,
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = ["animations", "dry_run"])]
         measure: bool,
         #[arg(long)]
         dry_run: bool,
@@ -271,6 +271,8 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        // The command already printed what failed.
+        Err(e) if e.is::<actions::AlreadyReported>() => ExitCode::FAILURE,
         Err(e) => {
             // The top message is translated; the causes below it come from the OS or
             // libraries, so they are shown as a technical detail.
@@ -436,6 +438,19 @@ mod tests {
                 .try_get_matches_from(["bravia-maxx", "debloat", "--only", "spyware"])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn measure_takes_no_change_options() {
+        let parse = |args: &[&str]| {
+            localize(Cli::command(), Lang::En)
+                .try_get_matches_from(["bravia-maxx", "perf"].iter().chain(args))
+                .is_ok()
+        };
+        assert!(parse(&["--measure"]), "the default speed is not a conflict");
+        assert!(!parse(&["--measure", "--dry-run"]));
+        assert!(!parse(&["--measure", "--animations", "1"]));
+        assert!(parse(&["--animations", "1", "--dry-run"]));
     }
 
     #[test]

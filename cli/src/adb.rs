@@ -139,12 +139,15 @@ fn wait_for_auth<T>(
         }
     };
     let start = Instant::now();
+    let mut retried = false;
     loop {
         match attempt(&notify) {
             Attempt::Connected(device) => return Ok(device),
             Attempt::PromptPending if start.elapsed() < limit => notify(),
             Attempt::PromptPending => return Err(ConnectError::NotAuthorized),
             Attempt::Closed if waiting.get() => return Err(ConnectError::NotAuthorized),
+            // Seen on a KD-65AG8 once in a while, with no prompt involved: a second try works.
+            Attempt::Closed if !retried => retried = true,
             Attempt::Closed => {
                 return Err(ConnectError::Failed(anyhow!(
                     "the TV closed the ADB connection"
@@ -473,8 +476,15 @@ mod tests {
             script(vec![PromptPending, Closed], long),
             ("NotAuthorized".into(), 2, true)
         );
-        // Closed before any prompt: not an authorization problem.
-        assert_eq!(script(vec![Closed], long), ("Failed".into(), 1, false));
+        // Closed before any prompt: not an authorization problem, and tried once more.
+        assert_eq!(
+            script(vec![Closed, Connected("tv")], long),
+            ("tv".into(), 2, false)
+        );
+        assert_eq!(
+            script(vec![Closed, Closed], long),
+            ("Failed".into(), 2, false)
+        );
         // Silence is not a prompt.
         assert_eq!(script(vec![NoAnswer], long), ("NoAnswer".into(), 1, false));
         assert_eq!(

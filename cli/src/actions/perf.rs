@@ -8,40 +8,42 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-use crate::actions::{Failure, apply_and_verify, describe, outcome};
+use crate::actions::{ChangeJson, Failure, UNDO, describe, finish, save_and_apply};
 use crate::adb::Shell;
 use crate::backup::Backup;
 use crate::changes::{Change, Package, Scale, Setting};
-use crate::device::{self, DeviceInfo};
+use crate::device::{self, DeviceInfo, Packages};
 use crate::i18n::Lang;
 use crate::session::{self, TvArgs};
 
 #[derive(Serialize)]
 struct PerfReport {
-    changes: Vec<String>,
+    changes: Vec<ChangeJson>,
     dry_run: bool,
     backup: Option<String>,
     failed: Vec<Failure>,
+    error: Option<String>,
 }
 
 /// Sets the animation scales to `target`, after asking and saving a backup.
 pub fn run(lang: Lang, args: &TvArgs, target: Scale, dry_run: bool) -> Result<()> {
     let t = lang.texts();
     let mut s = session::open(lang, args)?;
-    let changes = animation_changes(&s.info, target);
-    let described: Vec<String> = changes.iter().map(|c| describe(lang, c, &s.info)).collect();
+    s.check_settings()?;
+    let changes = animation_changes(&s.info, target)?;
     if !args.json {
         let mut text = lang.perf_title(&session::describe(&s.tv));
-        for line in &described {
-            let _ = write!(text, "\n  {line}");
+        for change in &changes {
+            let _ = write!(text, "\n  {}", describe(lang, change, &s.info));
         }
         println!("{text}");
     }
     let mut report = PerfReport {
-        changes: described,
+        changes: ChangeJson::list(&changes, &s.info),
         dry_run: true,
         backup: None,
         failed: Vec::new(),
+        error: None,
     };
     if changes.is_empty() || dry_run {
         if args.json {
@@ -57,32 +59,31 @@ pub fn run(lang: Lang, args: &TvArgs, target: Scale, dry_run: bool) -> Result<()
         return Ok(());
     }
 
-    session::confirm(lang, &lang.confirm_changes(changes.len()), args.yes)?;
-    let installed = s.packages()?.clone();
+    if session::confirm(lang, &lang.confirm_changes(changes.len()), args)? {
+        // The TV may have changed during the question: go on only with the same changes.
+        s.reread()?;
+        s.check_settings()?;
+        if animation_changes(&s.info, target)? != changes {
+            bail!(t.tv_changed);
+        }
+    }
     let backup = Backup::capture(
         "perf",
         &s.tv,
         &s.info,
-        &installed,
+        &Packages::default(),
         &[],
         &Setting::ANIMATIONS,
-    );
-    let saved = backup
-        .save(s.info.serial.as_deref())
-        .context(t.err_backup)?;
-    if !args.json {
-        eprintln!("{}", lang.backup_saved(&saved.display().to_string()));
-    }
-    let failures = apply_and_verify(&mut s, lang, &changes)?;
+    )?;
+    let applied = save_and_apply(&mut s, lang, args.json, &backup, &changes)?;
     if args.json {
         report.dry_run = false;
-        report.backup = Some(saved.display().to_string());
-        report.failed = failures;
+        report.backup = Some(applied.backup.clone());
+        report.failed.clone_from(&applied.failed);
+        report.error = applied.error_text();
         println!("{}", serde_json::to_string_pretty(&report)?);
-    } else {
-        println!("\n{}", outcome(lang, t.done, &failures));
     }
-    Ok(())
+    finish(lang, args.json, t.done, UNDO, applied)
 }
 
 /// `perf --measure`: how much the home screen uses while idle. Changes nothing.
@@ -146,17 +147,17 @@ pub const MEASURE_TIME: Duration = Duration::from_secs(5);
 const CLOCK_TICKS: f64 = 100.0;
 
 /// The changes that set every animation scale to `target`. A setting that is not set counts as
-/// 1x (Android's default), so asking for 1x changes nothing there.
-pub fn animation_changes(info: &DeviceInfo, target: Scale) -> Vec<Change> {
-    let differs = |a: f32, b: f32| (a - b).abs() > f32::EPSILON;
-    Setting::ANIMATIONS
-        .into_iter()
-        .filter(|s| match info.setting(*s) {
-            Some(now) => differs(now.get(), target.get()),
-            None => differs(1.0, target.get()),
-        })
-        .map(|s| Change::Set(s, Some(target)))
-        .collect()
+/// 1x (Android's default), so asking for 1x changes nothing there. Fails if the settings could
+/// not be read.
+pub fn animation_changes(info: &DeviceInfo, target: Scale) -> Result<Vec<Change>> {
+    let mut changes = Vec::new();
+    for s in Setting::ANIMATIONS {
+        let now = info.setting(s)?.map_or(1.0, Scale::get);
+        if (now - target.get()).abs() > f32::EPSILON {
+            changes.push(Change::Set(s, Some(target)));
+        }
+    }
+    Ok(changes)
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -320,23 +321,30 @@ mod tests {
 
     fn info(scales: [Option<f32>; 3]) -> DeviceInfo {
         let mut d = DeviceInfo::sample();
-        d.animation_scales = scales;
+        d.animation_scales = Some(scales);
         d
+    }
+
+    fn changes(info: &DeviceInfo, target: Scale) -> Vec<Change> {
+        animation_changes(info, target).unwrap()
     }
 
     #[test]
     fn only_changes_what_differs() {
         let half = Scale::new(0.5).unwrap();
         let one = Scale::new(1.0).unwrap();
-        assert_eq!(animation_changes(&info([Some(0.5); 3]), half), vec![]);
-        assert_eq!(animation_changes(&info([None; 3]), half).len(), 3);
+        assert_eq!(changes(&info([Some(0.5); 3]), half), vec![]);
+        assert_eq!(changes(&info([None; 3]), half).len(), 3);
         assert_eq!(
-            animation_changes(&info([None; 3]), one),
+            changes(&info([None; 3]), one),
             vec![],
             "unset already means 1x"
         );
+        let mut unread = DeviceInfo::sample();
+        unread.animation_scales = None;
+        assert!(animation_changes(&unread, half).is_err(), "never guessed");
         assert_eq!(
-            animation_changes(&info([Some(0.5), Some(1.0), None]), half),
+            changes(&info([Some(0.5), Some(1.0), None]), half),
             vec![
                 Change::Set(Setting::TransitionAnimationScale, Some(half)),
                 Change::Set(Setting::AnimatorDurationScale, Some(half)),

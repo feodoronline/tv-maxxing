@@ -6,9 +6,9 @@ use std::fmt::Write;
 
 use serde::Serialize;
 
-use anyhow::{Context, Result};
+use anyhow::{Result, bail};
 
-use crate::actions::{Failure, apply_and_verify, outcome};
+use crate::actions::{Failure, UNDO, finish, save_and_apply};
 use crate::backup::Backup;
 use crate::changes::{Change, Package};
 use crate::discovery::Tv;
@@ -27,6 +27,8 @@ pub struct PlanReport<'a> {
     /// The backup saved before changing anything.
     pub backup: Option<String>,
     pub failed: Vec<Failure>,
+    /// The connection broke while changing the TV: some changes may have been made.
+    pub error: Option<String>,
 }
 
 pub fn run(
@@ -69,6 +71,7 @@ pub fn run(
         dry_run: true,
         backup: None,
         failed: Vec::new(),
+        error: None,
     };
     if dry_run || plan.is_empty() {
         if args.json {
@@ -79,31 +82,42 @@ pub fn run(
         return Ok(());
     }
 
-    session::confirm(lang, &lang.confirm_debloat(plan.disable.len()), args.yes)?;
     let names: Vec<&str> = plan.disable.iter().map(|a| a.package.as_str()).collect();
-    let backup = Backup::capture("debloat", &s.tv, &s.info, &packages, &names, &[]);
-    let saved = backup
-        .save(s.info.serial.as_deref())
-        .context(t.err_backup)?;
-    if !args.json {
-        eprintln!("{}", lang.backup_saved(&saved.display().to_string()));
+    if session::confirm(lang, &lang.confirm_debloat(names.len()), args)? {
+        // The question may have stayed open for a long time: go on only if the plan shown is
+        // still the plan now.
+        s.reread()?;
+        let now = profile::plan(
+            &apps,
+            s.packages()?,
+            s.info.home_package.as_deref(),
+            only,
+            include_caution,
+        );
+        if !now
+            .disable
+            .iter()
+            .map(|a| a.package.as_str())
+            .eq(names.iter().copied())
+        {
+            bail!(t.tv_changed);
+        }
     }
-
+    let backup = Backup::capture("debloat", &s.tv, &s.info, s.packages()?, &names, &[])?;
     let changes = names
         .iter()
         .map(|p| Package::new(p).map(Change::Disable))
         .collect::<Result<Vec<_>>>()?;
-    let failures = apply_and_verify(&mut s, lang, &changes)?;
+    let applied = save_and_apply(&mut s, lang, args.json, &backup, &changes)?;
     if args.json {
         report.dry_run = false;
-        report.backup = Some(saved.display().to_string());
-        report.failed = failures;
+        report.backup = Some(applied.backup.clone());
+        report.failed.clone_from(&applied.failed);
+        report.error = applied.error_text();
         println!("{}", serde_json::to_string_pretty(&report)?);
-    } else {
-        let done = lang.disabled_count(changes.len() - failures.len());
-        println!("\n{}", outcome(lang, &done, &failures));
     }
-    Ok(())
+    let done = lang.disabled_count(changes.len() - applied.failed.len());
+    finish(lang, args.json, &done, UNDO, applied)
 }
 
 pub fn render(lang: Lang, who: &str, profiles: &Selection, plan: &Plan) -> String {

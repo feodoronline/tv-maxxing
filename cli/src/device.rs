@@ -39,8 +39,10 @@ pub struct DeviceInfo {
     pub storage_free_kb: Option<u64>,
     /// Package of the app that opens with the Home button.
     pub home_package: Option<String>,
-    /// Window, transition and animator scales. `None` means the default (1x).
-    pub animation_scales: [Option<f32>; 3],
+    /// Window, transition and animator scales; each `None` means not set (the default, 1x).
+    /// `None` as a whole when they could not be read: never guessed, because a backup made
+    /// from a guess would put back a state the TV was never in.
+    pub animation_scales: Option<[Option<f32>; 3]>,
     pub packages_enabled: Option<usize>,
     pub packages_disabled: Option<usize>,
     pub packages_third_party: Option<usize>,
@@ -68,7 +70,7 @@ impl DeviceInfo {
             storage_total_kb: None,
             storage_free_kb: None,
             home_package: None,
-            animation_scales: [None; 3],
+            animation_scales: Some([None; 3]),
             packages_enabled: None,
             packages_disabled: None,
             packages_third_party: None,
@@ -77,14 +79,18 @@ impl DeviceInfo {
         }
     }
 
-    /// Current value of a setting bravia-maxx can change (`None`: not set, Android's default).
-    pub fn setting(&self, setting: Setting) -> Option<Scale> {
+    /// Current value of a setting bravia-maxx can change: `None` when it is not set (Android's
+    /// default), an error when the TV did not say.
+    pub fn setting(&self, setting: Setting) -> Result<Option<Scale>> {
         let index = match setting {
             Setting::WindowAnimationScale => 0,
             Setting::TransitionAnimationScale => 1,
             Setting::AnimatorDurationScale => 2,
         };
-        self.animation_scales[index].and_then(|v| Scale::new(v).ok())
+        let scales = self
+            .animation_scales
+            .context("the animation settings could not be read")?;
+        scales[index].map(Scale::new).transpose()
     }
 }
 
@@ -116,8 +122,7 @@ pub fn collect(sh: &dyn Shell) -> Result<DeviceInfo> {
     let prop = |k: &str| props.get(k).filter(|v| !v.is_empty()).map(|v| clean(v));
     let meminfo = sh.run(CMD_MEMINFO).unwrap_or_default();
     let storage = sh.run(CMD_DF).ok().and_then(|t| parse_df(&t));
-    let animations = sh.run(CMD_ANIMATIONS).unwrap_or_default();
-    let mut scales = animations.lines().map(parse_scale);
+    let animation_scales = sh.run(CMD_ANIMATIONS).ok().and_then(|t| parse_scales(&t));
     let packages = read_packages(sh).ok();
 
     Ok(DeviceInfo {
@@ -134,11 +139,7 @@ pub fn collect(sh: &dyn Shell) -> Result<DeviceInfo> {
         storage_total_kb: storage.map(|(total, _)| total),
         storage_free_kb: storage.map(|(_, free)| free),
         home_package: sh.run(CMD_HOME).ok().and_then(|t| parse_home(&t)),
-        animation_scales: [
-            scales.next().flatten(),
-            scales.next().flatten(),
-            scales.next().flatten(),
-        ],
+        animation_scales,
         packages_enabled: packages
             .as_ref()
             .map(|p| p.all.iter().filter(|x| !p.disabled.contains(*x)).count()),
@@ -204,11 +205,24 @@ pub fn is_package_name(s: &str) -> bool {
 }
 
 /// `0.5` → Some(0.5); `null` (never changed) → None.
-fn parse_scale(line: &str) -> Option<f32> {
-    line.trim()
-        .parse()
-        .ok()
-        .filter(|v: &f32| v.is_finite() && *v >= 0.0)
+/// The three lines of `CMD_ANIMATIONS`: each `null` (not set) or a scale from 0 to 10. Anything
+/// else, or a line too many or too few, makes the whole answer unknown: the values are matched
+/// by position, so one missing line would shift the others.
+fn parse_scales(text: &str) -> Option<[Option<f32>; 3]> {
+    let values = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|l| match l {
+            "null" => Some(None),
+            _ => l
+                .parse::<f32>()
+                .ok()
+                .and_then(|v| Scale::new(v).ok())
+                .map(|s| Some(s.get())),
+        })
+        .collect::<Option<Vec<_>>>()?;
+    values.try_into().ok()
 }
 
 /// `package:com.example.app` lines; anything that is not a valid package name is ignored.
@@ -278,10 +292,20 @@ mod tests {
 
     #[test]
     fn parses_scales_and_packages() {
-        assert_eq!(parse_scale("0.5"), Some(0.5));
-        assert_eq!(parse_scale("null"), None);
-        assert_eq!(parse_scale("NaN"), None);
-        assert_eq!(parse_scale("-1"), None);
+        assert_eq!(
+            parse_scales("0.5\nnull\n1\n"),
+            Some([Some(0.5), None, Some(1.0)])
+        );
+        for bad in [
+            "0.5\nnull\n",
+            "0.5\n0.5\n0.5\n0.5\n",
+            "NaN\n1\n1",
+            "-1\n1\n1",
+            "20\n1\n1",
+            "",
+        ] {
+            assert_eq!(parse_scales(bad), None, "{bad:?}");
+        }
         let p = parse_packages("package:a.b\npackage:c.d\n\nnoise\npackage:bad;rm\n");
         assert_eq!(p.into_iter().collect::<Vec<_>>(), ["a.b", "c.d"]);
     }
@@ -338,7 +362,7 @@ mod tests {
         assert_eq!(info.memory_available_kb, Some(239_504));
         assert_eq!(info.storage_total_kb, None); // df failed
         assert_eq!(info.home_package.as_deref(), Some("com.spocky.projengmenu"));
-        assert_eq!(info.animation_scales, [Some(0.5), Some(0.5), None]);
+        assert_eq!(info.animation_scales, Some([Some(0.5), Some(0.5), None]));
         assert_eq!(info.packages_disabled, Some(2));
         assert_eq!(info.packages_enabled, Some(1));
         assert_eq!(info.packages_third_party, Some(1));

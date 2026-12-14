@@ -48,7 +48,7 @@ TV_MAXXING/
 │           ├── debloat.rs     Desactivar/reactivar apps según el perfil
 │           ├── perf.rs        Animaciones, procesos en segundo plano, medición de fps y memoria
 │           ├── launcher.rs    Instalar el launcher y ponerlo como inicio
-│           └── restore.rs     Volver exactamente al estado guardado
+│           └── restore.rs     Volver al estado guardado
 ├── profiles/                  Base de datos de apps por modelo (TOML, la amplía la comunidad)
 │   ├── common.toml            Apps seguras de desactivar en todas las BRAVIA con Android TV
 │   └── models/
@@ -73,7 +73,7 @@ TV_MAXXING/
     └── release.yml            Al crear un tag: binarios para macOS/Linux/Windows + APK firmado
 ```
 
-Los scripts actuales de `tools/bravia/` se mantienen hasta que `bravia-maxx` haga lo mismo; después se eliminan.
+Los antiguos scripts de `tools/bravia/` se eliminaron al terminar C3: `bravia-maxx` hace lo mismo con más garantías.
 
 ## `bravia-maxx`: la herramienta de línea de comandos
 
@@ -95,7 +95,7 @@ bravia-maxx launcher install [tv] Instala Maxx Launcher y lo pone como inicio
 bravia-maxx restore [tv]          Vuelve al estado de antes del último debloat o perf
        --all                      Deshace todo lo que hizo bravia-maxx en esa TV
        --backup <archivo>         Una copia concreta (incluidas las que hace restore)
-       --list                     Lista las copias de esa TV
+       --list                     Lista las copias de todas las TVs (sin conectarse)
 ```
 
 Si solo hay una TV en la red, `[tv]` se puede omitir. Si no, se indica por IP o por nombre.
@@ -105,16 +105,26 @@ Si solo hay una TV en la red, `[tv]` se puede omitir. Si no, se indica por IP o 
 - **Nunca desinstala:** solo `pm disable-user`, que se deshace con `pm enable`.
 - **Copia antes de tocar nada:** guarda el estado de cada app y ajuste que se va a cambiar en
   `~/.config/bravia-maxx/backups/<serie de la TV>/<hora>-<acción>.json`. Si la copia no se puede
-  guardar, no se cambia nada. `restore` vuelve a ese estado exacto y antes guarda el estado
-  actual, así que también se puede deshacer. Las copias se validan al leerlas (nombres de paquete,
-  ajustes de una lista fija, valores en rango), y el nombre de la carpeta solo admite `[A-Za-z0-9-]`.
+  guardar, no se cambia nada; se escribe con un nombre temporal, así que un disco lleno no deja una
+  copia rota. `restore` vuelve a ese estado (una app reactivada queda "activada", que funciona igual
+  que el estado por defecto de Android) y antes guarda el estado actual, así que también se puede
+  deshacer. Las copias se validan al leerlas (nombres de paquete, ningún paquete protegido, ajustes
+  de una lista fija, valores en rango) y solo se usan en la TV donde se hicieron: mismo número de
+  serie o, si la TV no lo da, mismo producto. Una copia que no se puede leer o de otra TV se salta
+  con un aviso. El nombre de la carpeta solo admite `[A-Za-z0-9-]`.
+- **Nunca a partir de una suposición:** si la TV no devuelve los ajustes de animación (o la lista de
+  apps), no se cambia nada ni se guarda una copia con valores supuestos.
 - **Comprobación después de cambiar:** se vuelve a leer la TV y se informa de cualquier cambio que
-  la TV aceptó pero no aplicó.
+  la TV aceptó pero no aplicó. Si algo falla, el código de salida es 1; si la conexión se corta a
+  mitad, se avisa de que la TV puede haber quedado a medias, con la copia y cómo deshacerlo.
 - **Solo cuatro tipos de cambio** (`changes.rs`): desactivar o activar una app, y poner o quitar
   uno de los tres ajustes de animación. No hay ningún camino que desinstale.
-- **Confirmación siempre:** enseña la lista completa y espera un "sí" (o `--yes` en scripts).
+- **Confirmación siempre:** enseña la lista completa y espera un "sí" (o `--yes` en scripts). Con
+  `--json` no se enseña la lista, así que hace falta `--yes`. Si se ha preguntado, se vuelve a leer
+  la TV antes de cambiar nada y, si el plan ya no es el mismo, no se hace nada.
 - **Modelos sin perfil probado:** solo se aplica `common.toml`, y se avisa.
-- **No desactiva el launcher de Google** si no hay otro launcher instalado.
+- **Nunca deja la TV sin pantalla de inicio:** no desactiva la pantalla de inicio actual, ni un
+  launcher conocido si no hay otro launcher funcionando. Vale también para `restore`.
 - **Sin telemetría:** solo se conecta a la TV de la red local.
 
 ### Perfiles
@@ -267,7 +277,7 @@ Orden de trabajo de v0.1:
 4. **C3:** copias de seguridad, `debloat` real, `perf` y `restore`, probados en la KD-65AG8.
    `perf` solo cambia las animaciones: los demás ajustes de rendimiento de las opciones de
    desarrollador (límite de procesos en segundo plano...) se pierden al reiniciar o pueden romper
-   apps, así que no se tocan. Al terminar C3 se eliminan los scripts de `tools/bravia/`.
+   apps, así que no se tocan. Al terminar C3 se eliminaron los scripts de `tools/bravia/`.
 5. **C4:** CI, `cargo-dist` y primera release. Ojo: los perfiles se incluyen con
    `include_str!("../../profiles/...")`, fuera del crate `cli/`; funciona para los binarios y
    `cargo install --git`, pero para publicar en crates.io habrá que copiarlos dentro del crate.

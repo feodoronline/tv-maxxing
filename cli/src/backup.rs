@@ -3,7 +3,8 @@
 //! `~/.config/bravia-maxx/backups/<tv>/<unix time>-<action>.json`, one folder per TV (from its
 //! serial number). `restore` puts back the state of a backup. A backup file is local but it is
 //! still checked when read: package names, setting names and values must be valid (see
-//! `changes`), and the folder name is built only from `[A-Za-z0-9-]`.
+//! `changes`), no protected package may appear, it must come from the same TV (serial number,
+//! or product when the TV has none), and the folder name is built only from `[A-Za-z0-9-]`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -17,6 +18,7 @@ use crate::adb::config_dir;
 use crate::changes::{Change, Package, Scale, Setting};
 use crate::device::{DeviceInfo, Packages};
 use crate::discovery::Tv;
+use crate::profile;
 
 const FORMAT: u32 = 1;
 
@@ -29,7 +31,7 @@ pub struct Backup {
     /// What was about to run: `debloat`, `perf` or `restore`.
     pub action: String,
     pub tv: BackupTv,
-    /// Package → it was enabled. Only packages the action was going to change.
+    /// Package → it was enabled. Only installed packages the action was going to change.
     pub packages: BTreeMap<String, bool>,
     /// Setting → its value; `None` means it was not set (Android's default).
     pub settings: BTreeMap<Setting, Option<Scale>>,
@@ -42,10 +44,23 @@ pub struct BackupTv {
     pub model: Option<String>,
     pub product: Option<String>,
     pub ip: String,
+    /// `ro.serialno`, to tell two TVs of the same model apart. The folder is already named
+    /// after it, so storing it here reveals nothing more.
+    pub serial: Option<String>,
+}
+
+/// What `restore` would do to go back to a backup.
+#[derive(Debug, PartialEq)]
+pub struct RestorePlan {
+    pub changes: Vec<Change>,
+    /// Apps the backup says were disabled, left enabled so the TV keeps a home screen.
+    pub kept_home: Vec<String>,
 }
 
 impl Backup {
-    /// The current state of `packages` and `settings` on the TV.
+    /// The current state of `packages` and `settings` on the TV. Packages that are not
+    /// installed are left out: there is no state of theirs to put back. Fails if a setting
+    /// could not be read.
     pub fn capture(
         action: &str,
         tv: &Tv,
@@ -53,8 +68,8 @@ impl Backup {
         installed: &Packages,
         packages: &[&str],
         settings: &[Setting],
-    ) -> Backup {
-        Backup {
+    ) -> Result<Backup> {
+        Ok(Backup {
             format: FORMAT,
             created: now(),
             action: action.to_string(),
@@ -63,12 +78,27 @@ impl Backup {
                 model: tv.model.clone().or_else(|| tv.cast_model.clone()),
                 product: info.product.clone(),
                 ip: tv.ip.to_string(),
+                serial: info.serial.clone(),
             },
             packages: packages
                 .iter()
+                .filter(|p| installed.is_installed(p))
                 .map(|p| ((*p).to_string(), installed.is_enabled(p)))
                 .collect(),
-            settings: settings.iter().map(|s| (*s, info.setting(*s))).collect(),
+            settings: settings
+                .iter()
+                .map(|s| Ok((*s, info.setting(*s)?)))
+                .collect::<Result<_>>()?,
+        })
+    }
+
+    /// Whether this backup was made on the TV described by `info`: same serial number, or,
+    /// when neither has one, the same product.
+    pub fn is_from(&self, info: &DeviceInfo) -> bool {
+        match (&self.tv.serial, &info.serial) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => self.tv.product == info.product,
+            _ => false,
         }
     }
 
@@ -81,18 +111,23 @@ impl Backup {
         );
         for package in self.packages.keys() {
             Package::new(package)?;
+            ensure!(
+                !profile::is_protected(package),
+                "{package} must never be disabled"
+            );
         }
         // Settings and scales are checked by their types when the file is read.
         Ok(())
     }
 
-    /// The changes that bring the TV from its current state back to this backup.
-    pub fn changes_to_restore(
-        &self,
-        info: &DeviceInfo,
-        installed: &Packages,
-    ) -> Result<Vec<Change>> {
-        let mut changes = Vec::new();
+    /// The changes that bring the TV from its current state back to this backup. The safety
+    /// rules of `debloat` apply here too: a protected package is never disabled (`validate`
+    /// rejects it), nor the current home screen, nor a launcher while no other one works.
+    pub fn restore_plan(&self, info: &DeviceInfo, installed: &Packages) -> Result<RestorePlan> {
+        let mut plan = RestorePlan {
+            changes: Vec::new(),
+            kept_home: Vec::new(),
+        };
         for (package, was_enabled) in &self.packages {
             // An app that is gone now cannot be put back; it is reported, not touched.
             if !installed.is_installed(package) {
@@ -100,17 +135,26 @@ impl Backup {
             }
             let p = Package::new(package)?;
             match (*was_enabled, installed.is_enabled(package)) {
-                (true, false) => changes.push(Change::Enable(p)),
-                (false, true) => changes.push(Change::Disable(p)),
+                (true, false) => plan.changes.push(Change::Enable(p)),
+                (false, true)
+                    if profile::needed_for_home(
+                        package,
+                        info.home_package.as_deref(),
+                        installed,
+                    ) =>
+                {
+                    plan.kept_home.push(package.clone());
+                }
+                (false, true) => plan.changes.push(Change::Disable(p)),
                 _ => {}
             }
         }
         for (setting, value) in &self.settings {
-            if info.setting(*setting).map(Scale::get) != value.map(Scale::get) {
-                changes.push(Change::Set(*setting, *value));
+            if info.setting(*setting)?.map(Scale::get) != value.map(Scale::get) {
+                plan.changes.push(Change::Set(*setting, *value));
             }
         }
-        Ok(changes)
+        Ok(plan)
     }
 
     /// Packages of the backup that are no longer installed.
@@ -122,9 +166,11 @@ impl Backup {
             .collect()
     }
 
-    /// Saves it in the TV's folder and returns the path. Fails rather than overwrite.
-    pub fn save(&self, serial: Option<&str>) -> Result<PathBuf> {
-        let dir = tv_dir(serial, &self.tv.ip)?;
+    /// Saves it in the TV's folder and returns the path. Fails rather than overwrite. The file
+    /// is written under a temporary name first, so a full disk never leaves a broken backup
+    /// that would block `restore`.
+    pub fn save(&self) -> Result<PathBuf> {
+        let dir = tv_dir(self.tv.serial.as_deref(), &self.tv.ip)?;
         fs::create_dir_all(&dir).with_context(|| dir.display().to_string())?;
         #[cfg(unix)]
         {
@@ -136,15 +182,25 @@ impl Backup {
             self.created,
             safe_name(&self.action)
         ));
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .with_context(|| path.display().to_string())?;
-        serde_json::to_writer_pretty(&mut file, self)?;
-        file.sync_all()?;
+        let temp = path.with_extension("json.tmp");
+        let written = write_new(&temp, self)
+            // A hard link fails if the name exists: never overwrite another backup.
+            .and_then(|()| fs::hard_link(&temp, &path).with_context(|| path.display().to_string()));
+        let _ = fs::remove_file(&temp);
+        written?;
         Ok(path)
     }
+}
+
+fn write_new(path: &Path, backup: &Backup) -> Result<()> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .with_context(|| path.display().to_string())?;
+    serde_json::to_writer_pretty(&mut file, backup)?;
+    file.sync_all()?;
+    Ok(())
 }
 
 /// One backup with the oldest saved state of everything in `backups` (oldest first): the TV
@@ -175,16 +231,32 @@ pub fn load(path: &Path) -> Result<Backup> {
 
 /// Backups of one TV, oldest first.
 pub fn list(serial: Option<&str>, ip: &str) -> Result<Vec<PathBuf>> {
-    let dir = tv_dir(serial, ip)?;
-    let Ok(entries) = fs::read_dir(&dir) else {
+    Ok(json_files(&tv_dir(serial, ip)?))
+}
+
+/// Backups of every TV, by folder and then oldest first. Reads only this computer.
+pub fn list_all() -> Result<Vec<PathBuf>> {
+    let Ok(entries) = fs::read_dir(config_dir()?.join("backups")) else {
         return Ok(Vec::new());
+    };
+    let mut dirs: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_dir())
+        .collect();
+    dirs.sort();
+    Ok(dirs.iter().flat_map(|d| json_files(d)).collect())
+}
+
+fn json_files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
     };
     let mut files: Vec<PathBuf> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .collect();
     files.sort();
-    Ok(files)
+    files
 }
 
 /// `backups/<serial>`, or `backups/ip-<address>` when the TV gave no serial number.
@@ -247,7 +319,7 @@ mod tests {
     fn sample_info() -> DeviceInfo {
         let mut d = DeviceInfo::sample();
         d.product = Some("BRAVIA_ATV3_4K_EU".into());
-        d.animation_scales = [Some(1.0), None, Some(0.5)];
+        d.animation_scales = Some([Some(1.0), None, Some(0.5)]);
         d.serial = Some("ABC123".into());
         d
     }
@@ -266,24 +338,27 @@ mod tests {
             &tv,
             &info,
             &before,
-            &["a.a", "b.b", "gone.x"],
+            &["a.a", "b.b", "c.c", "gone.x"],
             &Setting::ANIMATIONS,
-        );
+        )
+        .unwrap();
         assert!(b.packages["a.a"]);
         assert!(!b.packages["b.b"]);
+        assert!(!b.packages.contains_key("gone.x"), "nothing to put back");
         assert_eq!(b.settings[&Setting::TransitionAnimationScale], None);
+        assert_eq!(b.tv.serial.as_deref(), Some("ABC123"));
 
-        // Later: a.a was disabled, b.b enabled, the window scale changed, gone.x uninstalled.
+        // Later: a.a was disabled, b.b enabled, c.c uninstalled, the window scale changed.
         let after = Packages {
-            all: set(&["a.a", "b.b", "c.c"]),
+            all: set(&["a.a", "b.b"]),
             disabled: set(&["a.a"]),
             third_party: set(&[]),
         };
         let mut info_after = sample_info();
-        info_after.animation_scales = [Some(0.5), Some(0.5), Some(0.5)];
-        let changes = b.changes_to_restore(&info_after, &after).unwrap();
+        info_after.animation_scales = Some([Some(0.5), Some(0.5), Some(0.5)]);
+        let plan = b.restore_plan(&info_after, &after).unwrap();
         assert_eq!(
-            changes,
+            plan.changes,
             vec![
                 Change::Enable(Package::new("a.a").unwrap()),
                 Change::Disable(Package::new("b.b").unwrap()),
@@ -294,9 +369,63 @@ mod tests {
                 Change::Set(Setting::TransitionAnimationScale, None),
             ]
         );
-        assert_eq!(b.missing(&after), ["gone.x"]);
+        assert_eq!(b.missing(&after), ["c.c"]);
         // Nothing to do when the TV is already in that state.
-        assert_eq!(b.changes_to_restore(&info, &before).unwrap(), vec![]);
+        assert_eq!(b.restore_plan(&info, &before).unwrap().changes, vec![]);
+        // Settings that could not be read are never guessed.
+        info_after.animation_scales = None;
+        assert!(b.restore_plan(&info_after, &after).is_err());
+        assert!(
+            Backup::capture("perf", &tv, &info_after, &after, &[], &Setting::ANIMATIONS).is_err()
+        );
+    }
+
+    #[test]
+    fn restore_never_disables_the_home_screen() {
+        let tv = Tv::sample(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30)));
+        let tvl = "com.google.android.tvlauncher";
+        let mut info = sample_info();
+        // Saved while Projectivy was home and the stock launcher was disabled.
+        let old = Packages {
+            all: set(&[tvl, "a.a"]),
+            disabled: set(&[tvl, "a.a"]),
+            third_party: set(&[]),
+        };
+        let b = Backup::capture("restore", &tv, &info, &old, &[tvl, "a.a"], &[]).unwrap();
+        // Now Projectivy is gone and the stock launcher is the home screen again.
+        info.home_package = Some(tvl.into());
+        let now = Packages {
+            all: set(&[tvl, "a.a"]),
+            disabled: set(&[]),
+            third_party: set(&[]),
+        };
+        let plan = b.restore_plan(&info, &now).unwrap();
+        assert_eq!(
+            plan.changes,
+            vec![Change::Disable(Package::new("a.a").unwrap())]
+        );
+        assert_eq!(plan.kept_home, [tvl]);
+    }
+
+    #[test]
+    fn backups_belong_to_one_tv() {
+        let tv = Tv::sample(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30)));
+        let info = sample_info();
+        let b = Backup::capture("debloat", &tv, &info, &Packages::default(), &[], &[]).unwrap();
+        assert!(b.is_from(&info));
+        // Same model, another TV.
+        let mut other = sample_info();
+        other.serial = Some("XYZ".into());
+        assert!(!b.is_from(&other));
+        // No serial on either side: the product decides.
+        let mut no_serial = sample_info();
+        no_serial.serial = None;
+        let nb =
+            Backup::capture("debloat", &tv, &no_serial, &Packages::default(), &[], &[]).unwrap();
+        assert!(nb.is_from(&no_serial));
+        assert!(!nb.is_from(&info));
+        no_serial.product = Some("BRAVIA_2015".into());
+        assert!(!nb.is_from(&no_serial));
     }
 
     #[test]
@@ -309,8 +438,9 @@ mod tests {
             third_party: set(&[]),
         };
         // First run: a.a was enabled. Second run (after a.a was disabled): a.a and b.b.
-        let first = Backup::capture("debloat", &tv, &info, &pk(&[]), &["a.a"], &[]);
-        let second = Backup::capture("debloat", &tv, &info, &pk(&["a.a"]), &["a.a", "b.b"], &[]);
+        let first = Backup::capture("debloat", &tv, &info, &pk(&[]), &["a.a"], &[]).unwrap();
+        let second =
+            Backup::capture("debloat", &tv, &info, &pk(&["a.a"]), &["a.a", "b.b"], &[]).unwrap();
         let merged = merge(vec![first, second]).unwrap();
         assert!(merged.packages["a.a"], "the state before the first change");
         assert!(merged.packages["b.b"]);
@@ -327,6 +457,7 @@ mod tests {
         assert!(load(&path).is_ok());
         for bad in [
             good.replace("\"a.b\"", "\"a.b; reboot\""),
+            good.replace("\"a.b\"", "\"com.android.shell\""),
             good.replace("window_animation_scale", "adb_enabled"),
             good.replace("0.5}", "1e9}"),
             good.replace("\"format\":1", "\"format\":2"),

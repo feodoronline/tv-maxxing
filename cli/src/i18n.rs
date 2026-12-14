@@ -366,6 +366,73 @@ impl Lang {
         }
     }
 
+    pub fn undo_hint(self, command: &str) -> String {
+        match self {
+            Lang::En => format!("To undo it: {command}"),
+            Lang::Es => format!("Para deshacerlo: {command}"),
+            Lang::Ru => format!("Чтобы отменить: {command}"),
+        }
+    }
+
+    /// The connection broke while changing the TV.
+    pub fn interrupted(self, backup: &str, undo: &str) -> String {
+        match self {
+            Lang::En => format!(
+                "The connection to the TV failed while changing it: some changes may have been made and others not.\nBackup: {backup}\nTo undo it: {undo}"
+            ),
+            Lang::Es => format!(
+                "La conexión con la TV falló mientras se cambiaba: puede que algunos cambios se hayan hecho y otros no.\nCopia de seguridad: {backup}\nPara deshacerlo: {undo}"
+            ),
+            Lang::Ru => format!(
+                "Связь с телевизором прервалась во время изменений: часть изменений могла примениться, а часть нет.\nРезервная копия: {backup}\nЧтобы отменить: {undo}"
+            ),
+        }
+    }
+
+    pub fn restore_latest_matches(self, date: &str, action: &str) -> String {
+        match self {
+            Lang::En => format!(
+                "The TV is already as in the latest backup ({date}, made before {action}).\nTo undo earlier changes: bravia-maxx restore --all, or bravia-maxx restore --list and --backup <file>."
+            ),
+            Lang::Es => format!(
+                "La TV ya está como en la última copia ({date}, hecha antes de {action}).\nPara deshacer cambios anteriores: bravia-maxx restore --all, o bravia-maxx restore --list y --backup <archivo>."
+            ),
+            Lang::Ru => format!(
+                "Телевизор уже в состоянии из последней копии ({date}, сделана перед {action}).\nЧтобы отменить более ранние изменения: bravia-maxx restore --all или bravia-maxx restore --list и --backup <файл>."
+            ),
+        }
+    }
+
+    pub fn backup_skipped(self, path: &str) -> String {
+        match self {
+            Lang::En => format!("Skipped a backup that could not be read: {path}"),
+            Lang::Es => format!("Se ha saltado una copia que no se puede leer: {path}"),
+            Lang::Ru => format!("Пропущена копия, которую не удалось прочитать: {path}"),
+        }
+    }
+
+    pub fn backup_skipped_other_tv(self, path: &str) -> String {
+        match self {
+            Lang::En => format!("Skipped a backup of another TV: {path}"),
+            Lang::Es => format!("Se ha saltado una copia de otra TV: {path}"),
+            Lang::Ru => format!("Пропущена копия другого телевизора: {path}"),
+        }
+    }
+
+    pub fn kept_home_apps(self, list: &str) -> String {
+        match self {
+            Lang::En => format!("Left enabled so the TV keeps a home screen: {list}"),
+            Lang::Es => {
+                format!(
+                    "Se dejan activadas para que la TV siga teniendo pantalla de inicio: {list}"
+                )
+            }
+            Lang::Ru => {
+                format!("Оставлены включёнными, чтобы у телевизора остался главный экран: {list}")
+            }
+        }
+    }
+
     pub fn backup_counts(self, apps: usize, settings: usize) -> String {
         match self {
             Lang::En => format!("{apps} apps, {settings} settings"),
@@ -585,7 +652,11 @@ pub struct Texts {
     pub err_backup: &'static str,
     pub not_applied: &'static str,
     pub failed_heading: &'static str,
-    pub undo_hint: &'static str,
+    pub err_read_settings: &'static str,
+    pub err_json_needs_yes: &'static str,
+    pub tv_changed: &'static str,
+    pub backup_invalid: &'static str,
+    pub no_backups_any: &'static str,
     pub verb_enable: &'static str,
     pub verb_disable: &'static str,
     pub done: &'static str,
@@ -707,7 +778,11 @@ const EN: Texts = Texts {
     err_backup: "Could not save the backup, so nothing was changed",
     not_applied: "the TV accepted it but did not apply it",
     failed_heading: "These changes failed:",
-    undo_hint: "To undo it: bravia-maxx restore",
+    err_read_settings: "Could not read the animation settings from the TV, so nothing was changed",
+    err_json_needs_yes: "With --json nothing is asked: add --yes to apply the changes, or --dry-run to only see them.",
+    tv_changed: "The TV changed while waiting for your answer, so nothing was done. Run it again to see the new plan.",
+    backup_invalid: "(unreadable)",
+    no_backups_any: "There are no backups yet: bravia-maxx has not changed any TV.",
     verb_enable: "enable",
     verb_disable: "disable",
     done: "Done.",
@@ -724,7 +799,7 @@ const EN: Texts = Texts {
     restore_long: "Put the TV back as it was in a backup: by default, before the last debloat or perf. --all goes back to before the first change bravia-maxx made.\n\nThe current state is saved first, so a restore can be undone too.",
     backup_help: "Restore this backup file instead of the latest one",
     all_help: "Undo every change bravia-maxx made on this TV",
-    list_help: "List the backups of this TV",
+    list_help: "List the backups saved on this computer, of every TV (does not connect)",
     no_backups: "There are no backups of this TV yet: bravia-maxx has not changed anything on it.",
     restore_nothing: "The TV is already as in the backup; nothing to change.",
     measure_nothing_on_screen: "Nothing is on screen (the TV may be in standby or showing its screensaver). Press Home, leave the remote alone and run this again.",
@@ -831,7 +906,11 @@ const ES: Texts = Texts {
     err_backup: "No se ha podido guardar la copia de seguridad, así que no se ha cambiado nada",
     not_applied: "la TV lo aceptó pero no lo aplicó",
     failed_heading: "Estos cambios han fallado:",
-    undo_hint: "Para deshacerlo: bravia-maxx restore",
+    err_read_settings: "No se han podido leer los ajustes de animación de la TV, así que no se ha cambiado nada",
+    err_json_needs_yes: "Con --json no se pregunta nada: añade --yes para aplicar los cambios o --dry-run para solo verlos.",
+    tv_changed: "La TV ha cambiado mientras esperaba tu respuesta, así que no se ha hecho nada. Vuelve a ejecutarlo para ver el plan nuevo.",
+    backup_invalid: "(no se puede leer)",
+    no_backups_any: "Todavía no hay copias: bravia-maxx no ha cambiado ninguna TV.",
     verb_enable: "activar",
     verb_disable: "desactivar",
     done: "Hecho.",
@@ -848,7 +927,7 @@ const ES: Texts = Texts {
     restore_long: "Deja la TV como estaba en una copia de seguridad: por defecto, antes del último debloat o perf. --all vuelve a antes del primer cambio que hizo bravia-maxx.\n\nAntes guarda el estado actual, así que también se puede deshacer una restauración.",
     backup_help: "Restaura este archivo de copia en vez de la última",
     all_help: "Deshace todos los cambios que bravia-maxx hizo en esta TV",
-    list_help: "Lista las copias de seguridad de esta TV",
+    list_help: "Lista las copias guardadas en este ordenador, de todas las TVs (no se conecta)",
     no_backups: "Todavía no hay copias de esta TV: bravia-maxx no ha cambiado nada en ella.",
     restore_nothing: "La TV ya está como en la copia; no hay nada que cambiar.",
     measure_nothing_on_screen: "No hay nada en pantalla (la TV puede estar en reposo o con el salvapantallas). Pulsa Inicio, no toques el mando y vuelve a ejecutarlo.",
@@ -957,7 +1036,11 @@ const RU: Texts = Texts {
     err_backup: "Не удалось сохранить резервную копию, поэтому ничего не изменено",
     not_applied: "телевизор принял изменение, но не применил его",
     failed_heading: "Эти изменения не удались:",
-    undo_hint: "Чтобы отменить: bravia-maxx restore",
+    err_read_settings: "Не удалось прочитать настройки анимации телевизора, поэтому ничего не изменено",
+    err_json_needs_yes: "С --json ничего не спрашивается: добавьте --yes, чтобы применить изменения, или --dry-run, чтобы только посмотреть их.",
+    tv_changed: "Телевизор изменился, пока ожидался ответ, поэтому ничего не сделано. Запустите команду снова, чтобы увидеть новый план.",
+    backup_invalid: "(не читается)",
+    no_backups_any: "Резервных копий пока нет: bravia-maxx ещё не менял ни один телевизор.",
     verb_enable: "включить",
     verb_disable: "отключить",
     done: "Готово.",
@@ -974,7 +1057,7 @@ const RU: Texts = Texts {
     restore_long: "Вернуть телевизор в состояние из резервной копии: по умолчанию — до последнего debloat или perf. --all возвращает к состоянию до первого изменения bravia-maxx.\n\nСначала сохраняется текущее состояние, так что восстановление тоже можно отменить.",
     backup_help: "Восстановить этот файл копии вместо последней",
     all_help: "Отменить все изменения, сделанные bravia-maxx на этом телевизоре",
-    list_help: "Показать резервные копии этого телевизора",
+    list_help: "Показать копии, сохранённые на этом компьютере, для всех телевизоров (без подключения)",
     no_backups: "Резервных копий этого телевизора пока нет: bravia-maxx ничего на нём не менял.",
     restore_nothing: "Телевизор уже в состоянии из копии; менять нечего.",
     measure_nothing_on_screen: "На экране ничего нет (телевизор может быть в режиме ожидания или показывать заставку). Нажмите «Домой», не трогайте пульт и запустите команду снова.",

@@ -83,13 +83,27 @@ impl Session {
             .as_ref()
             .context(self.lang.texts().err_read_apps)
     }
+
+    /// Fails unless the animation settings were read: changes and backups are never built
+    /// from a guess.
+    pub fn check_settings(&self) -> Result<()> {
+        if self.info.animation_scales.is_none() {
+            bail!(self.lang.texts().err_read_settings);
+        }
+        Ok(())
+    }
 }
 
-/// Asks before changing the TV. `--yes` skips the question; without a terminal and without
-/// `--yes`, nothing is changed.
-pub fn confirm(lang: Lang, question: &str, yes: bool) -> Result<()> {
-    if yes {
-        return Ok(());
+/// Asks before changing the TV and returns whether it asked: the TV may have changed during
+/// the question, so the caller reads it again. `--yes` skips the question; without a terminal
+/// and without `--yes`, nothing is changed. With `--json` the plan was not shown, so it never
+/// asks: `--yes` is required.
+pub fn confirm(lang: Lang, question: &str, args: &TvArgs) -> Result<bool> {
+    if args.yes {
+        return Ok(false);
+    }
+    if args.json {
+        bail!(lang.texts().err_json_needs_yes);
     }
     if !std::io::stdin().is_terminal() {
         bail!(lang.texts().err_needs_yes);
@@ -98,7 +112,7 @@ pub fn confirm(lang: Lang, question: &str, yes: bool) -> Result<()> {
     let mut answer = String::new();
     std::io::stdin().lock().read_line(&mut answer)?;
     if i18n::is_yes(&answer) {
-        Ok(())
+        Ok(true)
     } else {
         bail!(lang.texts().cancelled)
     }

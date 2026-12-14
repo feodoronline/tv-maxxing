@@ -77,7 +77,11 @@ pub fn render(lang: Lang, report: &Report, profiles: &Selection) -> String {
             space(lang, d.storage_free_kb, d.storage_total_kb),
         ),
         (t.label_home, home(d)),
-        (t.label_animations, animations(lang, d.animation_scales)),
+        (
+            t.label_animations,
+            d.animation_scales
+                .map_or_else(|| UNKNOWN.into(), |s| animations(lang, s)),
+        ),
         (t.label_apps, apps(lang, d)),
         (t.label_profile, lang.profile_desc(profiles)),
         (
@@ -243,7 +247,7 @@ mod tests {
             storage_total_kb: Some(8_559_064),
             storage_free_kb: Some(3_225_828),
             home_package: Some("com.spocky.projengmenu".into()),
-            animation_scales: [Some(0.5), Some(0.5), Some(0.5)],
+            animation_scales: Some([Some(0.5), Some(0.5), Some(0.5)]),
             packages_enabled: Some(175),
             packages_disabled: Some(20),
             packages_third_party: Some(17),

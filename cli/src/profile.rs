@@ -40,7 +40,7 @@ const NEVER_DISABLE_PREFIXES: &[&str] = &["com.android.providers.", "com.sony.dt
 /// Longest reason accepted, in characters.
 const MAX_REASON: usize = 300;
 
-fn is_protected(package: &str) -> bool {
+pub fn is_protected(package: &str) -> bool {
     NEVER_DISABLE.contains(&package)
         || NEVER_DISABLE_PREFIXES
             .iter()
@@ -355,11 +355,8 @@ pub fn plan<'a>(
     // "Another launcher" must be positively a launcher: an app the user installed, or a
     // known home screen. Android's own fallback (com.android.tv.settings/FallbackHome, shown
     // right after boot or when no launcher works) and setup wizards do not count.
-    let other_home_in_use = home.is_some_and(|h| {
-        !profile_launchers.contains(h)
-            && packages.is_enabled(h)
-            && (packages.third_party.contains(h) || device::launcher_name(h).is_some())
-    });
+    let other_home_in_use =
+        home.is_some_and(|h| !profile_launchers.contains(h) && is_working_launcher(h, packages));
 
     let mut plan = Plan {
         disable: Vec::new(),
@@ -387,6 +384,22 @@ pub fn plan<'a>(
         }
     }
     plan
+}
+
+/// Whether `home` is positively a launcher that works: an app the user installed, or a known
+/// home screen, and enabled. Android's own fallback (com.android.tv.settings/FallbackHome,
+/// shown right after boot or when no launcher works) and setup wizards do not count.
+fn is_working_launcher(home: &str, packages: &Packages) -> bool {
+    packages.is_enabled(home)
+        && (packages.third_party.contains(home) || device::launcher_name(home).is_some())
+}
+
+/// The same rule as [`plan`], for a package outside any profile (`restore`): disabling it is
+/// refused if it is the current home screen, or a known launcher while no other launcher is.
+pub fn needed_for_home(package: &str, home: Option<&str>, packages: &Packages) -> bool {
+    home == Some(package)
+        || (device::launcher_name(package).is_some()
+            && !home.is_some_and(|h| h != package && is_working_launcher(h, packages)))
 }
 
 #[cfg(test)]
@@ -643,5 +656,25 @@ mod tests {
         let p = plan(&apps, &pk, Some("odd.home"), None, true);
         assert_eq!(p.disable.len(), 0);
         assert_eq!(p.kept_home.len(), 1);
+    }
+
+    #[test]
+    fn needed_for_home_outside_a_profile() {
+        let tvl = "com.google.android.tvlauncher";
+        let proj = "com.spocky.projengmenu";
+        let fallback = "com.android.tv.settings";
+        let mut pk = packages(&[tvl, proj, fallback, "a.b"], &[]);
+        pk.third_party.insert(proj.into());
+        // The current home screen, whatever it is.
+        assert!(needed_for_home("a.b", Some("a.b"), &pk));
+        // Another launcher works: the stock one may go, an ordinary app too.
+        assert!(!needed_for_home(tvl, Some(proj), &pk));
+        assert!(!needed_for_home("a.b", Some(proj), &pk));
+        // Only Android's fallback is left, or nothing is known: keep the launcher.
+        assert!(needed_for_home(tvl, Some(fallback), &pk));
+        assert!(needed_for_home(tvl, None, &pk));
+        // The other launcher is disabled: it does not count.
+        pk.disabled.insert(proj.into());
+        assert!(needed_for_home(tvl, Some(proj), &pk));
     }
 }
