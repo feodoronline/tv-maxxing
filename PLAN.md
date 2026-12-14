@@ -6,7 +6,7 @@ limpio, rápido y con buen aspecto. Tres piezas:
 | Pieza | Qué es | Para quién |
 |---|---|---|
 | **`bravia-maxx`** (Rust) | Programa de línea de comandos: encuentra la TV, la analiza, desactiva rastreo y bloatware, instala el launcher y lo deshace todo | Cualquiera con una BRAVIA y un ordenador |
-| **Maxx Launcher** (Kotlin) | Pantalla de inicio ligera con estética tipo Apple TV | Cualquier Android TV |
+| **Maxx Launcher** (Kotlin) | Pantalla de inicio ligera, clara y tranquila (tema claro, oscuro o automático) | Cualquier Android TV |
 | **Skill para agentes de IA** | Instrucciones en el formato abierto `SKILL.md` para que cualquier asistente (Claude, Codex, Gemini, Cursor…) guíe el proceso usando `bravia-maxx` | Quien quiera usar un asistente de IA (opcional) |
 
 Principios comunes a las tres piezas:
@@ -59,14 +59,15 @@ TV_MAXXING/
 │   └── app/src/main/kotlin/dev/tvmaxxing/launcher/
 │       ├── MainActivity.kt
 │       ├── data/              AppRepository, LayoutStore
-│       ├── art/               ArtworkLoader, Backdrop
+│       ├── art/               ArtworkLoader, Background (resplandor y otros fondos)
 │       └── ui/                HomeView, Shelf, FocusAnimator, Clock, EditMode
 ├── skill/
 │   └── bravia-maxx/SKILL.md   Skill para cualquier agente de IA
 ├── docs/
 │   ├── phase-review.md        Instrucciones del revisor de cada fase (cualquier IA)
 │   ├── profiles.md            Cómo crear o corregir un perfil para tu modelo
-│   ├── design.md              Especificación visual del launcher
+│   ├── design-brief.md        Brief del launcher: usuarios, alcance, referencias (L0)
+│   ├── design.md              Especificación visual del launcher (L1)
 │   ├── performance.md         Mediciones antes/después en TVs reales
 │   └── screenshots/
 ├── tools/dev/                 Scripts de desarrollo del launcher (deploy, captura, medición)
@@ -202,8 +203,9 @@ regiones se añadirán cuando alguien las pruebe.
 
 ## Maxx Launcher
 
-Launcher para Android TV (nombre decidido: Maxx Launcher, paquete `dev.tvmaxxing.launcher`), con estética tipo Apple TV, escrito en Kotlin con vistas clásicas
-de Android (sin Compose) y una única vista que dibuja toda la pantalla.
+Launcher para Android TV (nombre decidido: Maxx Launcher, paquete `dev.tvmaxxing.launcher`), claro y
+tranquilo como las referencias del usuario, escrito en Kotlin con vistas clásicas de Android (sin
+Compose) y una única vista que dibuja toda la pantalla.
 
 ### Objetivos
 
@@ -223,29 +225,28 @@ Referencia actual: Projectivy dibuja ~55 fps en reposo, usa ~40 % de un núcleo 
 - **`HomeView`**: dibuja todo con `Canvas` y GPU; solo pide fotogramas mientras hay una animación.
 - **`AppRepository`**: apps con `LEANBACK_LAUNCHER` (y `LAUNCHER` sin versión TV) vía `PackageManager`;
   cambios de instalación con `LauncherApps.Callback`, sin sondeos.
-- **`ArtworkLoader` / `Backdrop`**: banners escalados una vez al tamaño exacto; fondo difuminado
-  calculado una sola vez por app en otro hilo y guardado en disco.
+- **`ArtworkLoader`**: banners escalados una vez al tamaño exacto y color principal de cada app,
+  calculado una sola vez en otro hilo y guardado en disco.
+- **`Background`**: el fondo elegido en ajustes; por defecto, un resplandor suave del color de la
+  app seleccionada, sin cargar ninguna imagen.
 - **`LayoutStore`**: orden y apps ocultas en un archivo pequeño.
 - Dependencias: solo `androidx.core` y `androidx.profileinstaller`.
 
-### Diseño (se define en L1, detalle en `docs/design.md`)
+### Diseño
 
-Primera idea, **pendiente de las referencias y del brief de L0**; no se programa nada visual hasta
-que el diseño de L1 esté aprobado:
-- **Mitad superior:** fondo grande de la app seleccionada, difuminado, con degradado oscuro hacia abajo; fundido de 250 ms al cambiar.
-- **Fila de apps:** tarjetas 16:9 de 176×99 dp, esquinas de 12 dp, cinco visibles. La seleccionada crece un 10 %, con sombra y un brillo diagonal.
-- **Reloj** arriba a la derecha en fuente fina. Nada más en pantalla.
-- **Colores:** fondo #0B0B0F, texto blanco al 90 %. **Fuente:** Inter (OFL) si el peso lo permite.
+El brief (`docs/design-brief.md`, L0) manda: usuarios, alcance, referencias y decisiones (tema
+automático por defecto, fondo elegible con resplandor por defecto, búsqueda por voz, ajustes con
+mucha personalización). La especificación visual se escribe en L1 en `docs/design.md`, con
+maquetas aprobadas por el usuario; no se programa nada visual antes.
 
 Lo que se sabe de la TV de referencia (KD-65AG8, leído por ADB el 14-12-2026):
-- Pantalla 1920×1080 a densidad 320: el lienzo es de **960×540 dp**.
-- **30 apps de TV** instaladas: unas 15 de vídeo (Netflix, YouTube, Prime Video, Disney+, Apple TV,
-  Max, DAZN, Filmin, Mitele, TV3, Kartina, VK, HDRezka...) y el resto utilidades de Sony y del
+- Pantalla 1920×1080 a densidad 320: el lienzo es de **960×540 dp**; un banner de 320×180 px
+  mide 160×90 dp.
+- **Unas 30 apps de TV** instaladas, la mitad de vídeo y el resto utilidades de Sony y del
   sistema. Una sola fila no basta: hace falta distinguir favoritas y "todas las apps".
-- Público en tres idiomas (español, catalán y ruso en las apps; la interfaz, en/es/ru).
-- Entradas: sintonizador (TDT, cable, satélite) y 4 HDMI.
-- **Inspiración, no copia:** se toma la sensación de tvOS (calma, profundidad, foco claro), pero
-  sin recursos, iconos ni fuentes de Apple (SF Pro solo se puede usar en plataformas de Apple).
+- **Inspiración, no copia:** se toma la sensación de las referencias (calma, profundidad, foco
+  claro), sin recursos, iconos ni fuentes de otros productos (SF Pro solo se puede usar en
+  plataformas de Apple).
 
 ### Vista previa
 
@@ -264,7 +265,8 @@ Inglés, español y ruso en todo lo que ve el usuario:
   Los errores de opciones mal escritas (los genera la librería clap) salen en inglés, y las causas
   técnicas de un error (del sistema o de librerías) se muestran como "detalle técnico" bajo un
   mensaje traducido.
-- **Launcher:** recursos de Android en `values/`, `values-es/` y `values-ru/`; sigue el idioma de la TV.
+- **Launcher:** recursos de Android en `values/`, `values-es/` y `values-ru/`; sigue el idioma de la
+  TV por defecto y se puede fijar otro en sus ajustes.
 - **README:** `README.md` (inglés), `README.es.md`, `README.ru.md`.
 - **Skill:** el asistente responde en el idioma del usuario; la skill no necesita traducirse.
 - `PLAN.md` y los commits siguen en español; `docs/` en inglés.
@@ -284,7 +286,7 @@ ejecutar comandos, y también se puede pegar en un chat. Enseña al asistente a:
 | Versión | Contenido |
 |---|---|
 | **v0.1** | `bravia-maxx`: `scan`, `doctor`, `apps`, `debloat`, `perf`, `restore` + perfiles `common` y `atv3-4k` + binarios en Releases |
-| **v0.2** | Maxx Launcher: fila de apps, diseño, modo edición; `bravia-maxx launcher install` |
+| **v0.2** | Maxx Launcher: favoritas y todas las apps, temas claro/oscuro/automático, búsqueda por voz, ajustes, modo edición; `bravia-maxx launcher install` |
 | **v0.3** | Skill para agentes de IA, `docs/profiles.md`, plantilla de PR para perfiles nuevos |
 | **v1.0** | Perfiles de varias familias (Android TV 9/10 y Google TV) probados por la comunidad |
 
@@ -313,16 +315,19 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
 1. **L0 — Brief:** quién usa la TV y cómo (apps más usadas, TV en directo, HDMI, mando),
    referencias visuales del usuario, alcance (qué entra en v0.2 y qué no) y nombre definitivo.
    Resultado: `docs/design-brief.md`.
-2. **L1 — Diseño:** `docs/design.md` (rejilla, medidas en dp, tipografía, color, foco y
-   movimiento, estados, textos en/es/ru, modo edición) y maquetas a 1920×1080 de cada pantalla
-   para aprobarlas antes de programar. Nada de código Android hasta aprobarlo.
+2. **L1 — Diseño:** `docs/design.md` (rejilla, medidas en dp, tipografía, color de los dos temas
+   y horas del automático, fondos, foco y movimiento, estados, textos en/es/ru) y maquetas de
+   inicio, todas las apps, ajustes y modo edición, en tema claro y oscuro, para aprobarlas antes
+   de programar. Nada de código Android hasta aprobarlo.
 3. **L2 — Esqueleto:** JDK y SDK de Android (las licencias las acepta el usuario), proyecto Gradle,
    `MainActivity` como pantalla de inicio, lista de apps navegable con el mando sin diseño,
    `tools/dev/deploy.sh`, emulador de Android TV, y primeras mediciones en la BRAVIA.
-4. **L3 — Pantalla de inicio:** el diseño de L1 con `HomeView` (Canvas), banners, fondo
-   difuminado, animaciones de foco y reloj; textos en tres idiomas.
-5. **L4 — Organizar:** modo edición (mover, ocultar), favoritas y "todas las apps", `LayoutStore`
-   y lo que el brief decida (entradas HDMI, TV en directo, ajustes).
+4. **L3 — Pantalla de inicio:** el diseño de L1 con `HomeView` (Canvas): favoritas, banners,
+   resplandor, foco y animaciones, reloj, temas claro/oscuro/automático, botón de búsqueda por
+   voz, "todas las apps"; textos en tres idiomas.
+5. **L4 — Ajustes y organizar:** pantalla de ajustes (tema, fondo, tarjetas, tamaño del texto,
+   movimiento, reloj, idioma, acceso a los ajustes de la TV), modo edición (mover, quitar de
+   favoritas, ocultar) y `LayoutStore`. Sin TV en directo ni entradas HDMI (fuera de v0.2).
 6. **L5 — Rendimiento e instalación:** objetivos de la tabla medidos en la BRAVIA;
    `bravia-maxx launcher install` (instala el APK y lo pone como inicio, con copia y `restore`);
    APK firmado en la release (la clave de firma la guarda el usuario, nunca el repo); v0.2.0.

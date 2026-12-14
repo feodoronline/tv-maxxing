@@ -7,8 +7,8 @@ before L1 is approved.
 ## Who uses it
 
 - A Sony BRAVIA KD-65AG8 (65", Android TV 9, 2 GB of RAM) in a family living room.
-- **Mainly two older adults**, plus their son now and then. Three languages at home: Spanish,
-  Russian and, in some apps, Catalan. The interface follows the TV's language (en/es/ru).
+- **Mainly older adults**, plus a younger user now and then, in Spanish and Russian. The interface
+  follows the TV's language by default (en/es/ru) and can be overridden in settings.
 - Watched from the sofa, about 3 m away, with the Sony remote (D-pad, OK, Back, Home, microphone).
 
 Consequences: everything must be readable at 3 m and obvious with only arrows and OK. Few
@@ -16,10 +16,10 @@ choices on screen, a focus that cannot be missed, and nothing that moves on its 
 
 ## What they do with it
 
-- **Apps used:** Netflix, HBO Max, YouTube, Kartina TV, VK Video, HDRezka. Others installed are
-  used rarely (Prime Video, Disney+, Apple TV, DAZN, Filmin, Mitele, TV3...).
-- **Not used:** live TV (no aerial connected), HDMI inputs (a PS4 that is unplugged), "continue
-  watching" rows.
+- **Apps used:** about six streaming apps, international (Netflix, Max, YouTube) and in Russian,
+  some of them installed by hand and without a TV banner. About 25 more are installed and used
+  rarely.
+- **Not used:** live TV, HDMI inputs, "continue watching" rows.
 - **Voice search:** used now and then.
 
 ## Scope of v0.2
@@ -31,8 +31,13 @@ In:
   settings. At least: theme (light / dark / automatic), which apps are favourites and their
   order, hidden apps, clock (12/24 h, date on or off), background style, card style (banner or
   icon), text size, reduced motion, language (follow the TV or choose en/es/ru).
+  **Guard:** the launcher's settings and the TV-settings shortcut are always reachable and can
+  never be hidden; the settings live off the home screen, behind one button.
 - **Themes: light, dark and automatic; automatic by default.** Automatic is light by day and
-  dark in the evening, because a near-white 65" screen is blinding in a dark room.
+  dark in the evening, because a near-white 65" screen is blinding in a dark room. With no
+  Internet and no location there is no sunset time: it goes by fixed hours that the user can
+  change (L1 proposes them). The switch is applied when the home screen is next shown, never
+  while it sits idle.
 - **Background chosen in settings;** by default, the soft glow in the focused app's colour.
 - Clock (and date) in a corner.
 
@@ -47,9 +52,13 @@ notifications, anything that needs the Internet (see weather below).
   < 400 ms to appear when Home is pressed, APK < 1 MB (see `PLAN.md`).
 - **Canvas:** 960×540 dp (1920×1080 px at density 320). TV overscan: keep content inside a safe
   margin of about 48 dp on the sides and 27 dp top and bottom.
-- **Artwork available:** only what each app provides: a 16:9 banner (320×180 px, not every app
-  has one; sideloaded apps such as HDRezka may not), a square icon, and its name. No posters, no
-  titles of films or series.
+- **Artwork available:** only what each app provides: a 16:9 banner (320×180 px at this
+  density, that is 160×90 dp; not every app has one, sideloaded apps often don't), a square icon,
+  and its name. No posters, no titles of films or series. Cards are at most 160×90 dp at rest,
+  so banners are not upscaled; the focus growth is the only enlargement.
+- **Fonts and APK size:** the APK < 1 MB target wins. Inter is subset to Latin and Cyrillic
+  with only the weights used; if that still does not fit, the system font (which covers
+  Cyrillic) is used.
 - **Inspiration, not copies:** no assets, icons or fonts from Apple, Sony, PlayStation or any
   other product. Fonts must be free to ship in the APK (for example Inter, OFL).
 
@@ -69,7 +78,8 @@ they have in common, and what we take:
    mood gently as you move, without loading any image.
 5. **Thin, quiet typography** with small spaced capitals for labels, and one large, confident
    heading when there is something to say.
-6. **Apps as white cards** carrying their logo, floating above the background.
+6. **Apps as light, floating cards** carrying their logo: some white, some in the brand's
+   colour, all lifted slightly off the background.
 
 What we do not take, or adapt:
 - Content heroes (film posters, episodes, prices): there is no content data, by design.

@@ -8,7 +8,7 @@ rápido y con buen aspecto (en desarrollo, ver [PLAN.md](https://github.com/feod
 - **`bravia-maxx`**: programa de línea de comandos que encuentra la TV, desactiva de forma
   reversible rastreo, anuncios y apps inútiles, y lo deshace todo si hace falta. En inglés,
   español y ruso.
-- **Maxx Launcher**: pantalla de inicio ligera con estética tipo Apple TV.
+- **Maxx Launcher** (prevista para la v0.2): pantalla de inicio clara y tranquila para la TV, con tema oscuro, búsqueda por voz y muchos ajustes.
 - **Skill para asistentes de IA** (prevista para la v0.3): instrucciones para que una IA te guíe en el proceso.
 
 > TV_MAXXING no tiene relación con Sony. "BRAVIA" se usa solo para indicar con qué televisores funciona.

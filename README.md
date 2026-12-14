@@ -7,7 +7,7 @@ Open-source tools to make a Sony BRAVIA Android TV clean, fast and good-looking
 
 - **`bravia-maxx`**: a command-line tool that finds the TV, reversibly disables tracking, ads and
   useless apps, and undoes everything if needed. In English, Spanish and Russian.
-- **Maxx Launcher**: a lightweight home screen with an Apple TV-like look.
+- **Maxx Launcher** (planned for v0.2): a light, calm home screen for the TV, with a dark theme, voice search and plenty of settings.
 - **Agent skill** (planned for v0.3): instructions so an AI assistant can guide you through the process.
 
 > TV_MAXXING is not affiliated with Sony. "BRAVIA" is only used to say which TVs it works with.
