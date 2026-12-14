@@ -38,7 +38,8 @@ In:
   Internet and no location there is no sunset time: it goes by fixed hours that the user can
   change (L1 proposes them). The switch is applied when the home screen is next shown, never
   while it sits idle.
-- **Background chosen in settings;** by default, the soft glow in the focused app's colour.
+- **Background chosen in settings;** by default a nature photo (one for the light theme, one
+  for the dark), under frosted-glass panels. The glow in the focused app's colour is an option.
 - Clock (and date) in a corner.
 
 Out of v0.2: live TV and inputs, "continue watching" and any content from other apps, profiles,
@@ -49,14 +50,14 @@ notifications, anything that needs the Internet (see weather below).
 - **Privacy:** no Internet permission, no analytics, no advertising ID. This rules out weather,
   which three of the references show: it would need the Internet and the location.
 - **Performance:** 0 frames per second when nobody touches the remote, < 40 MB of memory,
-  < 400 ms to appear when Home is pressed, APK < 1 MB (see `PLAN.md`).
+  < 400 ms to appear when Home is pressed, APK < 2 MB (see `PLAN.md`).
 - **Canvas:** 960×540 dp (1920×1080 px at density 320). TV overscan: keep content inside a safe
   margin of about 48 dp on the sides and 27 dp top and bottom.
 - **Artwork available:** only what each app provides: a 16:9 banner (320×180 px at this
   density, that is 160×90 dp; not every app has one, sideloaded apps often don't), a square icon,
   and its name. No posters, no titles of films or series. Cards are at most 160×90 dp at rest,
   so banners are not upscaled; the focus growth is the only enlargement.
-- **Fonts and APK size:** the APK < 1 MB target wins. Inter is subset to Latin and Cyrillic
+- **Fonts and APK size:** the APK < 2 MB target wins. Inter is subset to Latin and Cyrillic
   with only the weights used; if that still does not fit, the system font (which covers
   Cyrillic) is used.
 - **Inspiration, not copies:** no assets, icons or fonts from Apple, Sony, PlayStation or any
@@ -94,3 +95,6 @@ What we do not take, or adapt:
 2. **Default theme:** automatic (light by day, dark in the evening); light and dark can be fixed
    in settings.
 3. **Background:** chosen in settings; the glow from the focused app's colour by default.
+   *Changed after the second set of references:* a photo by default (mist by day, a snowy peak
+   by night, an agave as the alternative), frosted glass (no real-time refraction), and the APK
+   limit raised to 2 MB to ship the photos. See `docs/design.md`.

@@ -59,7 +59,7 @@ TV_MAXXING/
 │   └── app/src/main/kotlin/dev/tvmaxxing/launcher/
 │       ├── MainActivity.kt
 │       ├── data/              AppRepository, LayoutStore
-│       ├── art/               ArtworkLoader, Background (resplandor y otros fondos)
+│       ├── art/               ArtworkLoader, Background (foto, cristal, resplandor)
 │       └── ui/                HomeView, Shelf, FocusAnimator, Clock, EditMode
 ├── skill/
 │   └── bravia-maxx/SKILL.md   Skill para cualquier agente de IA
@@ -214,7 +214,7 @@ Compose) y una única vista que dibuja toda la pantalla.
 | No gastar nada en reposo | 0 fotogramas/s sin pulsar el mando | `dumpsys gfxinfo` durante 10 s |
 | Poca memoria | < 40 MB PSS | `dumpsys meminfo` |
 | Arranque inmediato | < 400 ms en frío al pulsar Home | `am start -W` |
-| App ligera | APK < 1 MB | tamaño del APK de release |
+| App ligera | APK < 2 MB (con tres fotos de fondo) | tamaño del APK de release |
 | Privacidad | Sin permiso de Internet, sin ID de publicidad, sin analíticas | `dumpsys package` |
 
 Referencia actual: Projectivy dibuja ~55 fps en reposo, usa ~40 % de un núcleo y ~80 MB.
@@ -227,15 +227,16 @@ Referencia actual: Projectivy dibuja ~55 fps en reposo, usa ~40 % de un núcleo 
   cambios de instalación con `LauncherApps.Callback`, sin sondeos.
 - **`ArtworkLoader`**: banners escalados una vez al tamaño exacto y color principal de cada app,
   calculado una sola vez en otro hilo y guardado en disco.
-- **`Background`**: el fondo elegido en ajustes; por defecto, un resplandor suave del color de la
-  app seleccionada, sin cargar ninguna imagen.
+- **`Background`**: el fondo elegido en ajustes; por defecto, una foto (una para el tema claro y
+  otra para el oscuro). Su versión difuminada para el cristal esmerilado se calcula una sola vez
+  en otro hilo y se guarda en disco. El resplandor del color de la app es una opción.
 - **`LayoutStore`**: orden y apps ocultas en un archivo pequeño.
 - Dependencias: solo `androidx.core` y `androidx.profileinstaller`.
 
 ### Diseño
 
 El brief (`docs/design-brief.md`, L0) manda: usuarios, alcance, referencias y decisiones (tema
-automático por defecto, fondo elegible con resplandor por defecto, búsqueda por voz, ajustes con
+automático por defecto, foto de fondo con paneles de cristal esmerilado, búsqueda por voz, ajustes con
 mucha personalización). La especificación visual se escribe en L1 en `docs/design.md`, con
 maquetas aprobadas por el usuario; no se programa nada visual antes.
 
@@ -323,7 +324,7 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
    `MainActivity` como pantalla de inicio, lista de apps navegable con el mando sin diseño,
    `tools/dev/deploy.sh`, emulador de Android TV, y primeras mediciones en la BRAVIA.
 4. **L3 — Pantalla de inicio:** el diseño de L1 con `HomeView` (Canvas): favoritas, banners,
-   resplandor, foco y animaciones, reloj, temas claro/oscuro/automático, botón de búsqueda por
+   foto de fondo y cristal esmerilado, foco y animaciones, reloj, temas claro/oscuro/automático, botón de búsqueda por
    voz, "todas las apps"; textos en tres idiomas.
 5. **L4 — Ajustes y organizar:** pantalla de ajustes (tema, fondo, tarjetas, tamaño del texto,
    movimiento, reloj, idioma, acceso a los ajustes de la TV), modo edición (mover, quitar de
