@@ -15,7 +15,8 @@ the remote.
 
 - **Text and focusable items** stay inside the safe area: **48 dp** from the left and right
   edges, **24 dp** from the top, **27 dp** from the bottom. A focused item, its ring included
-  (not its halo or shadow), is always fully inside it.
+  (not its halo or shadow), is always fully inside it, with one exception: a focused card grows
+  ×1.1 from its centre, so the first card's ring reaches 11 dp into the left margin.
 - **Glass panels and scrolling content** may run to or past the screen edges: the tray and the
   All-apps sheet bleed off the edge, so a partly visible card or row shows that there is more.
 - One screen at a time: Home, All apps, and Settings (a panel over Home).
@@ -46,7 +47,10 @@ does not turn "automatic" off. Only Settings → Theme fixes Light or Dark for g
 the three photos at review time (Gaussian blur, these tints): white at 40 % glass left `ink2` near
 3:1 over the dark rocks of the mist photo, hence 70 % (about 4.85:1) and the stronger scrims.
 **L3 must measure it on the TV** (screenshots, every screen, both themes, all photos) and raise
-the tint or the `ink2` opacity where a text falls short.
+the tint or the `ink2` opacity where a text falls short. Measured on the BRAVIA: the hint ran
+onto the snow of the peak photo at about 2:1, so text on the photo (title area, "All apps"
+heading) carries a soft 12 dp glow (`textShadow`: black at 70 % in dark, white at 80 % in
+light), and resting names under cards in dark use `ink` at 92 %.
 
 ## 4. Backgrounds
 
@@ -77,7 +81,7 @@ Chosen in Settings → Background. **Photo** is the default.
 Frosted glass, never "liquid" refraction (it would keep the GPU busy all the time).
 
 - The background photo is blurred **once**, on a background thread: Gaussian blur with
-  **σ = 24 dp**, then saturation **×1.6**, done on a copy reduced to 1/8 size (σ 3 px there) and
+  **σ = 24 dp**, then saturation **×1.6**, done on a copy reduced to 1/8 size (σ 6 px there, at density 2) and
   kept small: it is drawn scaled up, which costs nothing and looks the same. (It is computed in
   memory each time the photo is loaded: on a 240×135 copy it takes a few milliseconds, so a disk
   cache was not worth it.)

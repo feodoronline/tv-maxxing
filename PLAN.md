@@ -226,12 +226,16 @@ Referencia actual: Projectivy dibuja ~55 fps en reposo, usa ~40 % de un núcleo 
 - **`AppRepository`**: apps con `LEANBACK_LAUNCHER` (y `LAUNCHER` sin versión TV) vía `PackageManager`;
   cambios de instalación con `LauncherApps.Callback`, sin sondeos.
 - **`ArtworkLoader`**: banners escalados una vez al tamaño exacto y color principal de cada app,
-  calculado una sola vez en otro hilo y guardado en disco.
+  calculados una sola vez en otro hilo y guardados en memoria.
 - **`Background`**: el fondo elegido en ajustes; por defecto, una foto (una para el tema claro y
-  otra para el oscuro). Su versión difuminada para el cristal esmerilado se calcula una sola vez
-  en otro hilo y se guarda en disco. El resplandor del color de la app es una opción.
+  otra para el oscuro). Su versión difuminada para el cristal esmerilado se calcula al cargarla,
+  en un hilo propio, sobre una copia de 1/8 (unos milisegundos). El resplandor del color de la
+  app es una opción.
 - **`LayoutStore`**: orden y apps ocultas en un archivo pequeño.
-- Dependencias: solo `androidx.core` y `androidx.profileinstaller`.
+- Sin dependencias (solo la plataforma). Accesibilidad: de momento la vista describe el elemento
+  enfocado y avisa a TalkBack en cada movimiento; un árbol de nodos virtuales queda para L5. En
+  Android 8.0/8.1 (API 26–27) las sombras de paneles y tarjetas no se dibujan (`setShadowLayer`
+  sobre formas solo funciona con aceleración por hardware desde API 28); es solo estético.
 
 ### Diseño
 
@@ -354,8 +358,9 @@ Orden de trabajo de v0.2 (Maxx Launcher). Cada fase en su rama, con revisión co
    Hecho en el emulador (14-12-2026): fotos de Unsplash comprobadas como gratuitas (no Unsplash+)
    y exportadas a WebP (410 KB); Inter e Inter Tight recortadas a latín y cirílico (245 KB); APK
    final de 597 KB; arranque en ~90–100 ms, 0 fotogramas en reposo, 28–30 MB. El botón de
-   Ajustes abre de momento los ajustes de la TV (el panel propio llega en L4). Pendiente: probarlo
-   y medirlo en la BRAVIA, incluido el contraste sobre las fotos.
+   Ajustes abre de momento los ajustes de la TV (el panel propio llega en L4). Las pistas "mantén
+   pulsado OK para organizar" anuncian L4: `main` no se publica como versión hasta tenerlo.
+   Pendiente: probarlo y medirlo en la BRAVIA, incluido el contraste sobre las fotos.
 5. **L4 — Ajustes y organizar:** pantalla de ajustes (tema, fondo, tarjetas, tamaño del texto,
    movimiento, reloj, idioma, acceso a los ajustes de la TV), modo edición (mover, quitar de
    favoritas, ocultar) y `LayoutStore`. Sin TV en directo ni entradas HDMI (fuera de v0.2).
