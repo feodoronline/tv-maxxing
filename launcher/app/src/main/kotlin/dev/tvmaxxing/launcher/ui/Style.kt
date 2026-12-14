@@ -27,6 +27,8 @@ data class Palette(
     val halo: Int,
     val plain: Int,
     val glowAlpha: Float,
+    /** A soft glow under text that sits on the photo, so it stays readable on any part of it. */
+    val textShadow: Int,
 ) {
     companion object {
         val LIGHT = Palette(
@@ -37,6 +39,7 @@ data class Palette(
             toggleBg = 0x1415171A, knob = 0xFFFFFFFF.toInt(),
             scrim = 0xD9FFFFFF.toInt(), scrimEnd = 0.80f,
             cardShadow = 0x2E141E28, halo = 0x408CAAFF, plain = 0xFFF2F1EE.toInt(), glowAlpha = 0.22f,
+            textShadow = 0xCCFFFFFF.toInt(),
         )
         val DARK = Palette(
             ink = 0xFFF5F6F8.toInt(), ink2 = 0xBDF5F6F8.toInt(),
@@ -46,6 +49,7 @@ data class Palette(
             toggleBg = 0x40000000, knob = 0x3DFFFFFF,
             scrim = 0x99000000.toInt(), scrimEnd = 0.75f,
             cardShadow = 0x59000000, halo = 0x38AAC3FF, plain = 0xFF111114.toInt(), glowAlpha = 0.34f,
+            textShadow = 0xB3000000.toInt(),
         )
     }
 }

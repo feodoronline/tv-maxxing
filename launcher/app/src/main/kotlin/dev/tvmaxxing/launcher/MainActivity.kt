@@ -46,6 +46,8 @@ class MainActivity : Activity(), HomeView.Listener {
     private lateinit var prefs: Prefs
     private lateinit var artwork: ArtworkLoader
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+    /** Photos decode on their own thread, so the apps never wait for them. */
+    private val photoWorker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainThread = Handler(Looper.getMainLooper())
     private val launcherApps by lazy { getSystemService(LauncherApps::class.java) }
 
@@ -137,6 +139,7 @@ class MainActivity : Activity(), HomeView.Listener {
         unregisterReceiver(screenOn)
         mainThread.removeCallbacksAndMessages(null)
         worker.shutdownNow()
+        photoWorker.shutdownNow()
         super.onDestroy()
     }
 
@@ -165,8 +168,11 @@ class MainActivity : Activity(), HomeView.Listener {
                     post(favTiles, apps.map { known[it] ?: Tile(it, null) })
                     post(favTiles, apps.map { known[it] ?: Tile(it, artwork.load(it)) })
                 } catch (e: RuntimeException) {
-                    // A failing package manager must not take the home screen down: keep the old list.
+                    // A failing package manager must not take the home screen down: keep the old
+                    // list (or show an empty one, so the top bar works) and try again shortly.
                     Log.w(TAG, "could not read the installed apps", e)
+                    mainThread.post { if (!isDestroyed && !home.hasApps()) home.setApps(emptyList(), emptyList()) }
+                    mainThread.postDelayed({ reload() }, RETRY_MS)
                 }
             }
         } catch (e: RejectedExecutionException) {
@@ -205,7 +211,9 @@ class MainActivity : Activity(), HomeView.Listener {
         }
         if (name == loadingName) return
         loadingName = name
-        worker.execute {
+        // Until the photo is decoded, the plain colour of the right theme (never white at night).
+        if (backdrop == null) home.setLook(d, null, animate = false)
+        photoWorker.execute {
             val loaded = try {
                 BackdropLoader.load(this, name)
             } catch (e: RuntimeException) {
@@ -285,5 +293,6 @@ class MainActivity : Activity(), HomeView.Listener {
     private companion object {
         const val TAG = "MaxxLauncher"
         const val MINUTE = 60_000L
+        const val RETRY_MS = 5_000L
     }
 }

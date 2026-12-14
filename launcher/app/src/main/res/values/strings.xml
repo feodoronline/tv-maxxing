@@ -16,4 +16,7 @@
         <item quantity="one">%d app · A to Z</item>
         <item quantity="other">%d apps · A to Z</item>
     </plurals>
+    <string name="favourite">Favourite</string>
+    <string name="theme_light">Light theme</string>
+    <string name="theme_dark">Dark theme</string>
 </resources>

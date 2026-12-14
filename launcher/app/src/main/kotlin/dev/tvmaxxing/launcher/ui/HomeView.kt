@@ -12,7 +12,11 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.text.Layout
+import android.text.StaticLayout
 import android.text.TextPaint
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.KeyEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
@@ -77,6 +81,9 @@ class HomeView(context: Context) : View(context) {
     private val r2 = RectF()
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val scrimPaint = Paint()
+    private val oldScrimPaint = Paint()
+    private var hintLayout: StaticLayout? = null
+    private var hintKey = ""
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dashed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -124,6 +131,7 @@ class HomeView(context: Context) : View(context) {
         scrollGrid()
         previousTitle = currentTitle()
         updateGlow(animate = false)
+        updateAccessibility()
         invalidate()
     }
 
@@ -140,17 +148,22 @@ class HomeView(context: Context) : View(context) {
         if (animate && (dark != this.dark || backdrop !== this.backdrop)) {
             oldBackdrop = this.backdrop
             oldPlain = palette.plain
+            oldScrimPaint.shader = scrimPaint.shader
             val from = palette
             val to = if (dark) Palette.DARK else Palette.LIGHT
             run("theme", 400, linear = true) { t ->
                 themeT = t
                 palette = lerp(from, to, t)
-                if (t >= 1f) oldBackdrop = null
+                if (t >= 1f) {
+                    oldBackdrop = null
+                    oldScrimPaint.shader = null
+                }
             }
         } else {
             palette = if (dark) Palette.DARK else Palette.LIGHT
             themeT = 1f
             oldBackdrop = null
+            oldScrimPaint.shader = null
         }
         this.dark = dark
         this.backdrop = backdrop
@@ -185,6 +198,8 @@ class HomeView(context: Context) : View(context) {
 
     fun isShowingAllApps() = allApps
 
+    fun hasApps() = loaded
+
     /** The TV's language or font size changed: text sizes are measured again. */
     fun refreshText() {
         applyTextSize()
@@ -194,7 +209,8 @@ class HomeView(context: Context) : View(context) {
     // ====================================================================== keys
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (!loaded) return super.onKeyDown(keyCode, event)
+        // Back on the home screen does nothing, even before the apps are read.
+        if (!loaded) return keyCode == KeyEvent.KEYCODE_BACK || super.onKeyDown(keyCode, event)
         val ok = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
             keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
         if (ok) {
@@ -232,6 +248,7 @@ class HomeView(context: Context) : View(context) {
                 val items = topItems()
                 val i = (items.indexOf(top) + step).coerceIn(0, items.size - 1)
                 top = items[i]
+                updateAccessibility()
                 invalidate()
             }
             Area.CHIP -> {}
@@ -281,6 +298,7 @@ class HomeView(context: Context) : View(context) {
         val wasTray = area == Area.TRAY
         val wasGrid = area == Area.GRID
         area = next
+        updateAccessibility()
         if (wasTray != (next == Area.TRAY)) animateLift(lift, trayFocus, if (next == Area.TRAY) 1f else 0f, "tray-area")
         if (wasGrid != (next == Area.GRID)) animateLift(gridLift, gridFocus, if (next == Area.GRID) 1f else 0f, "grid-area")
         invalidate()
@@ -298,6 +316,7 @@ class HomeView(context: Context) : View(context) {
         run("title", 150, linear = true) { titleT = it }
         scrollTray(animate = true)
         updateGlow(animate = true)
+        updateAccessibility()
         invalidate()
     }
 
@@ -309,6 +328,7 @@ class HomeView(context: Context) : View(context) {
         animateLift(gridLift, index, 1f, "grid-new")
         scrollGrid()
         updateGlow(animate = true)
+        updateAccessibility()
         invalidate()
     }
 
@@ -324,13 +344,7 @@ class HomeView(context: Context) : View(context) {
 
     /** The focused card never sits in the 5th slot unless it is the last one (§7 "Scrolling"). */
     private fun scrollTray(animate: Boolean) {
-        val n = favourites.size
-        val last = n - 1
-        var start = trayStart
-        if (trayFocus < start) start = trayFocus
-        if (trayFocus - start > 3 && trayFocus < last) start = trayFocus - 3
-        if (trayFocus == last) start = max(0, min(start, n - 5)).coerceAtLeast(max(0, last - 4))
-        start = start.coerceIn(0, max(0, n - 1))
+        val start = TrayScroll.start(trayStart, trayFocus, favourites.size)
         if (start == trayStart && trayShift == start.toFloat()) return
         val from = trayShift
         trayStart = start
@@ -466,7 +480,14 @@ class HomeView(context: Context) : View(context) {
         one(backdrop, palette.plain, 255)
         if (themeT < 1f) one(oldBackdrop, oldPlain, ((1f - themeT) * 255).toInt())
         when (settings.background) {
-            BackgroundMode.PHOTO -> if (backdrop != null) c.drawRect(screen, scrimPaint)
+            BackgroundMode.PHOTO -> if (backdrop != null) {
+                scrimPaint.alpha = (themeT * 255).toInt()
+                c.drawRect(screen, scrimPaint)
+                if (themeT < 1f && oldScrimPaint.shader != null) {
+                    oldScrimPaint.alpha = ((1f - themeT) * 255).toInt()
+                    c.drawRect(screen, oldScrimPaint)
+                }
+            }
             BackgroundMode.GLOW -> c.drawRect(screen, glowPaint)
             BackgroundMode.PLAIN -> {}
         }
@@ -509,7 +530,7 @@ class HomeView(context: Context) : View(context) {
         r2.set(right - sw, cy - 19.px, right, cy + 19.px)
         val searchFocused = area == Area.TOP && top == Top.SEARCH
         c.save()
-        if (searchFocused) c.scale(1.06f, 1.06f, r2.centerX(), r2.centerY())
+        if (searchFocused) c.scale(1.06f, 1.06f, r2.right - 6.5f.px, r2.centerY())
         painter.pill(c, r2, p.cta)
         if (searchFocused) {
             r.set(r2.left - 3.5f.px, r2.top - 3.5f.px, r2.right + 3.5f.px, r2.bottom + 3.5f.px)
@@ -547,6 +568,7 @@ class HomeView(context: Context) : View(context) {
         // Title area: kicker, name, hint (on the scrim).
         val left = 48.px
         var y = 128.px
+        shadowOn(p, type.kicker, type.display, type.body)
         type.kicker.color = p.ink2
         val kicker = if (favourites.isEmpty()) "" else context.getString(R.string.favourites_position, trayFocus + 1, favourites.size)
         c.drawText(kicker, left, y - type.kicker.fontMetrics.ascent, type.kicker)
@@ -557,7 +579,11 @@ class HomeView(context: Context) : View(context) {
         y += type.display.textSize + 14.px
         type.body.color = p.ink2
         val hint = context.getString(if (favourites.isEmpty()) R.string.no_favourites_hint else R.string.home_hint)
-        c.drawText(Painter.ellipsize(hint, type.body, 640.px), left, y - type.body.fontMetrics.ascent, type.body)
+        c.save()
+        c.translate(left, y)
+        hintLayout(hint).draw(c)
+        c.restore()
+        shadowOff(type.kicker, type.display, type.body)
 
         // Tray, bleeding off the right edge.
         r.set(32.px, 300.px, width + 40.px, 432.px)
@@ -614,6 +640,7 @@ class HomeView(context: Context) : View(context) {
 
     private fun drawAllApps(c: Canvas, p: Palette) {
         val title = context.getString(R.string.all_apps)
+        shadowOn(p, type.title, type.value)
         type.title.color = p.ink
         val base = 96.px - type.title.fontMetrics.ascent * 0.92f
         c.drawText(title, 48.px, base, type.title)
@@ -622,6 +649,7 @@ class HomeView(context: Context) : View(context) {
             resources.getQuantityString(R.plurals.apps_count, all.size, all.size),
             48.px + type.title.measureText(title) + 14.px, base, type.value,
         )
+        shadowOff(type.title, type.value)
         r.set(32.px, 152.px, (960 - 32).px, height + 40.px)
         painter.glass(c, r, 30.px, p)
         c.save()
@@ -641,7 +669,7 @@ class HomeView(context: Context) : View(context) {
             painter.card(c, r, tile.art, null, iconStyle || tile.art?.banner == null, l, p, nameOnCard)
             val focused = i == gridFocus && area == Area.GRID
             val paint = if (focused) type.smallBold else type.small
-            paint.color = if (focused) p.ink else Painter.scaleAlpha(p.ink, 199)
+            paint.color = if (focused) p.ink else Painter.scaleAlpha(p.ink, if (dark) 235 else 199)
             var tx = x
             val ty = y + CARD_H.px + 8.px + 5.px * l - paint.fontMetrics.ascent
             if (favourites.any { it.app == tile.app }) {
@@ -663,6 +691,62 @@ class HomeView(context: Context) : View(context) {
 
     // ====================================================================== helpers
 
+    private fun shadowOn(p: Palette, vararg paints: Paint) {
+        for (paint in paints) paint.setShadowLayer(12 * dp, 0f, 0f, p.textShadow)
+    }
+
+    private fun shadowOff(vararg paints: Paint) {
+        for (paint in paints) paint.clearShadowLayer()
+    }
+
+    /** The hint, on up to two lines (Russian and Spanish are long), cut with "…" after that. */
+    private fun hintLayout(text: String): StaticLayout {
+        val width = 640.px.toInt()
+        val key = text + "|" + type.body.textSize + "|" + width
+        hintLayout?.takeIf { key == hintKey }?.let { return it }
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, type.body, width)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setLineSpacing(0f, 1.15f)
+            .setMaxLines(2)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .build()
+        hintLayout = layout
+        hintKey = key
+        return layout
+    }
+
+    // ---------------------------------------------------------------- accessibility
+
+    /**
+     * What has the focus, for TalkBack: the view describes the focused item and announces each
+     * move. (A full virtual node tree per item is planned for L5.)
+     */
+    private fun updateAccessibility() {
+        val text = when (area) {
+            Area.TRAY -> favourites.getOrNull(trayFocus)?.app?.label?.let {
+                it + ", " + context.getString(R.string.favourite)
+            } ?: context.getString(R.string.add_favourites)
+            Area.GRID -> all.getOrNull(gridFocus)?.let { tile ->
+                val fav = favourites.any { it.app == tile.app }
+                tile.app.label + if (fav) ", " + context.getString(R.string.favourite) else ""
+            } ?: ""
+            Area.CHIP -> context.getString(R.string.all_apps)
+            Area.TOP -> context.getString(
+                when (top) {
+                    Top.HOME -> R.string.home
+                    Top.SUN -> R.string.theme_light
+                    Top.MOON -> R.string.theme_dark
+                    Top.GEAR -> R.string.settings
+                    Top.SEARCH -> R.string.search
+                },
+            )
+        }
+        if (text == contentDescription) return
+        contentDescription = text
+        val am = context.getSystemService(AccessibilityManager::class.java)
+        if (am?.isEnabled == true) sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+    }
+
     private val Int.px get() = this * dp
     private val Float.px get() = this * dp
 
@@ -676,6 +760,7 @@ class HomeView(context: Context) : View(context) {
         scrim = Painter.mix(a.scrim, b.scrim, t), scrimEnd = a.scrimEnd + (b.scrimEnd - a.scrimEnd) * t,
         cardShadow = Painter.mix(a.cardShadow, b.cardShadow, t), halo = Painter.mix(a.halo, b.halo, t),
         plain = Painter.mix(a.plain, b.plain, t), glowAlpha = a.glowAlpha + (b.glowAlpha - a.glowAlpha) * t,
+        textShadow = Painter.mix(a.textShadow, b.textShadow, t),
     )
 
     companion object {

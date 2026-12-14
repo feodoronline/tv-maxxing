@@ -15,4 +15,7 @@
         <item quantity="many">%d apps · de la A a la Z</item>
         <item quantity="other">%d apps · de la A a la Z</item>
     </plurals>
+    <string name="favourite">Favorita</string>
+    <string name="theme_light">Tema claro</string>
+    <string name="theme_dark">Tema oscuro</string>
 </resources>

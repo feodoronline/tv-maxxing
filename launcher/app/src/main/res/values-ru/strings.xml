@@ -16,4 +16,7 @@
         <item quantity="many">%d приложений · от А до Я</item>
         <item quantity="other">%d приложения · от А до Я</item>
     </plurals>
+    <string name="favourite">Избранное</string>
+    <string name="theme_light">Светлая тема</string>
+    <string name="theme_dark">Тёмная тема</string>
 </resources>
