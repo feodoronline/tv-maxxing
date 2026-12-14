@@ -37,11 +37,12 @@ TV_MAXXING/
 │       ├── main.rs            Comandos y opciones (clap)
 │       ├── i18n.rs            Todos los textos que ve el usuario, en inglés, español y ruso
 │       ├── discovery.rs       Busca TVs en la red (mDNS + API REST de Sony)
-│       ├── adb.rs             Conexión ADB nativa (adb_client); `adb` del sistema como alternativa
+│       ├── adb.rs             Conexión ADB nativa (adb_client) y clave RSA; `--system-adb` como alternativa
 │       ├── device.rs          Modelo, firmware, RAM, apps instaladas y su estado
 │       ├── profile.rs         Carga los perfiles y elige el del modelo conectado
 │       ├── backup.rs          Copia del estado antes de cada cambio
 │       ├── report.rs          Informe de `doctor`
+│       ├── target.rs          Elige la TV: por nombre, por IP o la única BRAVIA de la red
 │       └── actions/
 │           ├── debloat.rs     Desactivar/reactivar apps según el perfil
 │           ├── perf.rs        Animaciones, procesos en segundo plano, medición de fps y memoria
@@ -79,8 +80,10 @@ Los scripts actuales de `tools/bravia/` se mantienen hasta que `bravia-maxx` hag
 
 ```
 bravia-maxx scan                  Lista las BRAVIA de la red (nombre, modelo, IP, ADB abierto o no)
-bravia-maxx doctor [tv]           Modelo, firmware, RAM libre, apps de rastreo activas, launcher actual,
-                                  consumo en reposo. No cambia nada.
+bravia-maxx doctor [tv]           Modelo, Android y compilación, parche de seguridad, memoria,
+                                  almacenamiento, pantalla de inicio, animaciones y número de apps.
+                                  No cambia nada. Desde C2 añade las apps de rastreo activas (necesita
+                                  los perfiles) y desde C3 el consumo en reposo (lo mide `perf`).
 bravia-maxx apps [tv]             Todas las apps, con su categoría según el perfil
 bravia-maxx debloat [tv]          Muestra el plan, pide confirmación y lo aplica
        --dry-run                  Solo muestra el plan
@@ -126,7 +129,10 @@ Categorías: `tracking`, `ads`, `bloat`, `launcher`. Riesgo: `safe` (por defecto
 ### Detalles técnicos
 
 - **ADB nativo** con la librería `adb_client`: el usuario no necesita instalar `adb` ni Java.
-  La clave RSA se genera una vez en `~/.config/bravia-maxx/` y la TV pide permiso solo la primera vez.
+  Si en el ordenador ya se usó `adb`, se reutiliza su clave (`~/.android/adbkey`), así que una TV
+  que ya confiaba en él no vuelve a preguntar. Si no, se genera una vez en `~/.config/bravia-maxx/`
+  (permisos 600) y la TV pide permiso solo la primera vez. Mientras la TV muestra el aviso,
+  `bravia-maxx` espera hasta 60 s.
 - **Búsqueda:** mDNS (`_androidtvremote2._tcp`, `_googlecast._tcp`) y la API REST de Sony
   (`/sony/system`) para confirmar el modelo.
 - **Distribución:** binarios en GitHub Releases generados con `cargo-dist` (macOS arm64/x86_64,
@@ -212,7 +218,10 @@ ejecutar comandos, y también se puede pegar en un chat. Enseña al asistente a:
 Orden de trabajo de v0.1:
 1. **C0:** proyecto Rust, `scan` funcionando contra la red real.
    **C0b:** textos en inglés, español y ruso; `AGENTS.md` y README en tres idiomas.
-2. **C1:** conexión ADB nativa y `doctor`. Agrupar las TVs por número de serie (`ro.serialno`) para que una TV con cable y Wi-Fi no salga dos veces.
+2. **C1:** conexión ADB nativa y `doctor`. Una TV con cable y Wi-Fi sale una sola vez: se agrupan
+   sus direcciones por el identificador que anuncia Chromecast (`id`), que no necesita ADB ni
+   permiso de la TV. (Se descartó `ro.serialno` porque obliga a conectar por ADB a cada TV durante
+   `scan`, y eso puede hacer saltar el aviso de permiso en todas.)
 3. **C2:** formato de perfiles, `apps` y `debloat --dry-run`.
 4. **C3:** copias de seguridad, `debloat` real, `perf` y `restore`, probados en la KD-65AG8.
 5. **C4:** CI, `cargo-dist` y primera release.

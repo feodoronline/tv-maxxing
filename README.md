@@ -46,4 +46,8 @@ Accept the "Allow USB debugging" prompt on the TV. To undo everything:
 ```bash
 cd cli && cargo run --release -- scan            # language from the system
 cargo run --release -- scan --lang ru            # or choose: en, es, ru
+cargo run --release -- doctor                    # report of the TV; changes nothing
 ```
+
+`doctor` connects over ADB by itself: you don't need to install `adb`. The first time, the TV
+asks to allow this computer; tick "Always allow from this computer".
